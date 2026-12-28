@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';\nimport 'accounting/malcha_accounting.dart' as MalchaAccountingRules;\n
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:image_picker/image_picker.dart';
@@ -99,20 +99,44 @@ class Store {
 }
 
 
-/// Accounting arithmetic for a two-vehicle exchange. Values are AFN after
-/// conversion with the exchange rate saved on the individual transaction.
+/// UI compatibility facade over the tested accounting domain rules.
 class MalchaAccounting {
-  static double balanceDifference({required double outgoingValueAfn, required double incomingValueAfn, required double cashNetAfn, required double receivableAfn}) =>
-      (outgoingValueAfn - incomingValueAfn) - (cashNetAfn + receivableAfn);
-  static double disposalProfit({required double agreedOutgoingValueAfn, required double carryingCostAfn, required double directDisposalExpensesAfn}) =>
-      agreedOutgoingValueAfn - carryingCostAfn - directDisposalExpensesAfn;
-  static double receivedVehicleOpeningCost({required double agreedIncomingValueAfn, required double directReceivingExpensesAfn}) =>
-      agreedIncomingValueAfn + directReceivingExpensesAfn;
-  static void validate({required int outgoingCarId, required int incomingCarId, required double outgoingValueAfn, required double incomingValueAfn, required double cashNetAfn, required double receivableAfn, double toleranceAfn = 0.01}) {
-    if (outgoingCarId == incomingCarId) throw ArgumentError('یک موتر نمی‌تواند در هر دو طرف مالچه باشد.');
-    if (outgoingValueAfn <= 0 || incomingValueAfn <= 0) throw ArgumentError('ارزش توافقی هر دو موتر باید بیشتر از صفر باشد.');
-    final difference = balanceDifference(outgoingValueAfn: outgoingValueAfn, incomingValueAfn: incomingValueAfn, cashNetAfn: cashNetAfn, receivableAfn: receivableAfn);
-    if (difference.abs() > toleranceAfn) throw ArgumentError('تسویه مالچه توازن ندارد؛ اختلاف: ${difference.toStringAsFixed(2)} AFN');
+  static double balanceDifference({required double outgoingValueAfn,
+    required double incomingValueAfn, required double cashNetAfn,
+    required double receivableAfn}) {
+    return MalchaSettlement(
+      outgoingValueAfn: outgoingValueAfn,
+      incomingValueAfn: incomingValueAfn,
+      cashReceivedAfn: cashNetAfn > 0 ? cashNetAfn : 0,
+      cashPaidAfn: cashNetAfn < 0 ? -cashNetAfn : 0,
+      receivableAfn: receivableAfn,
+    ).imbalanceAfn;
+  }
+  static double disposalProfit({required double agreedOutgoingValueAfn,
+    required double carryingCostAfn, required double directDisposalExpensesAfn}) =>
+      MalchaAccountingRules.disposalProfitAfn(
+        outgoingFairValueAfn: agreedOutgoingValueAfn,
+        carryingCostAfn: carryingCostAfn,
+        disposalExpensesAfn: directDisposalExpensesAfn);
+  static double receivedVehicleOpeningCost({required double agreedIncomingValueAfn,
+    required double directReceivingExpensesAfn}) =>
+      MalchaAccountingRules.incomingOpeningCostAfn(
+        incomingFairValueAfn: agreedIncomingValueAfn,
+        directAcquisitionExpensesAfn: directReceivingExpensesAfn);
+  static void validate({required int outgoingCarId, required int incomingCarId,
+    required double outgoingValueAfn, required double incomingValueAfn,
+    required double cashNetAfn, required double receivableAfn,
+    double toleranceAfn = 0.01}) {
+    if (outgoingCarId == incomingCarId) {
+      throw ArgumentError('یک موتر نمی‌تواند در هر دو طرف مالچه باشد.');
+    }
+    MalchaSettlement(
+      outgoingValueAfn: outgoingValueAfn,
+      incomingValueAfn: incomingValueAfn,
+      cashReceivedAfn: cashNetAfn > 0 ? cashNetAfn : 0,
+      cashPaidAfn: cashNetAfn < 0 ? -cashNetAfn : 0,
+      receivableAfn: receivableAfn,
+    ).validate(toleranceAfn: toleranceAfn);
   }
 }
 
