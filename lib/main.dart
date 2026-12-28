@@ -64,12 +64,34 @@ class Store {
           await d.execute("ALTER TABLE cars ADD COLUMN status TEXT NOT NULL DEFAULT 'inventory'");
         }
         if (oldVersion < 7) {
+          // Existing v6 installations already have the earlier malcha table.
+          // Add the v7 columns without dropping historical records.
+          final existing = await d.rawQuery("PRAGMA table_info(malcha_transactions)");
+          final existingNames = existing.map((x) => x['name'].toString()).toSet();
+          final additions = <String, String>{
+            'outgoingCarId':'INTEGER',
+            'incomingCarId':'INTEGER',
+            'tradeRate':'REAL NOT NULL DEFAULT 1',
+            'currency':"TEXT NOT NULL DEFAULT 'AFN'",
+            'outgoingValue':'REAL NOT NULL DEFAULT 0',
+            'incomingValue':'REAL NOT NULL DEFAULT 0',
+            'outgoingValueAfn':'REAL NOT NULL DEFAULT 0',
+            'incomingValueAfn':'REAL NOT NULL DEFAULT 0',
+          };
+          for (final entry in additions.entries) {
+            if (!existingNames.contains(entry.key)) {
+              await d.execute('ALTER TABLE malcha_transactions ADD COLUMN ${entry.key} ${entry.value}');
+            }
+          }
         await d.execute("CREATE TABLE IF NOT EXISTS malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, outgoingCarId INTEGER NOT NULL, incomingCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, tradeRate REAL NOT NULL DEFAULT 1, currency TEXT NOT NULL DEFAULT 'AFN', outgoingValue REAL NOT NULL, incomingValue REAL NOT NULL, outgoingValueAfn REAL NOT NULL, incomingValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
         await d.execute("CREATE TABLE IF NOT EXISTS malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
         await d.execute("CREATE TABLE IF NOT EXISTS malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
         await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_outgoing_car ON malcha_transactions(outgoingCarId)");
         await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_incoming_car ON malcha_transactions(incomingCarId)");
         await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_settlements_tx ON malcha_settlements(malchaId)");
+          await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_outgoing_car ON malcha_transactions(outgoingCarId)");
+          await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_incoming_car ON malcha_transactions(incomingCarId)");
+          await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_settlements_tx ON malcha_settlements(malchaId)");
         }
       });
   }
@@ -387,7 +409,7 @@ class _HomeState extends State<Home> {
           MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cash!,receivableAfn:0);
           await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cash,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
           await txn.update('cars',{'status':'exchanged'},where:'id=?',whereArgs:[carId]);
-          await txn.update('cars',{'status':'inventory','buy':v1,'buyCurrency':'AFN','buyRate':1,'buyDate':date.text.trim()},where:'id=?',whereArgs:[secondCarId]);
+          await txn.update('cars',{'status':'inventory','buy':v2,'buyCurrency':'AFN','buyRate':1,'buyDate':date.text.trim()},where:'id=?',whereArgs:[secondCarId]);
         }
       });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
