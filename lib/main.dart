@@ -151,6 +151,7 @@ class _HomeState extends State<Home> {
     final cashReceived=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['cashDifference']??0}')??0):(d['secondCarId']==c['id']?-(double.tryParse('${d['cashDifference']??0}')??0):0)));
     final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
     final totalCost=baseCost+extraBuys+fees;
+    final cashPaid=cashReceived<0?cashReceived.abs():0;
     final estimatedProfit = sales + exchangeIn + cashReceived - totalCost;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
