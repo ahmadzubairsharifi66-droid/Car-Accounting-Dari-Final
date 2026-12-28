@@ -223,6 +223,50 @@ class _HomeState extends State<Home> {
   }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
+    final carDeals = await Store.db.query('deals', where:'(carId=? OR secondCarId=?) AND type!=?', whereArgs:[c['id'],c['id'],'مالچه/تبدیلی'], orderBy:'date DESC');
+    final malchaOut = await Store.db.query('malcha_transactions', where:'outgoingCarId=?', whereArgs:[c['id']], orderBy:'tradeDate DESC');
+    final malchaIn = await Store.db.query('malcha_transactions', where:'incomingCarId=?', whereArgs:[c['id']], orderBy:'tradeDate DESC');
+    final sales=carDeals.where((d)=>d['type']=='فروش' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
+    final extraBuys=carDeals.where((d)=>d['type']=='خرید' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
+    final buyFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='خرید').fold<double>(0,(a,d)=>a+toAfn(d['buyCommission']??d['commission']??0,d['currency'],d['rate']));
+    final sellFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='فروش').fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??d['commission']??0,d['currency'],d['rate']));
+    final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
+    final fees=buyFees+sellFees+repairs;
+    // The malcha ledger is the source of truth. Outgoing value is disposal
+    // proceeds; incoming value is the received vehicle's opening cost basis.
+    // Never count the received vehicle as income or double-count cash settlement.
+    final exchangeOut=malchaOut.fold<double>(0,(a,d)=>a+(double.tryParse('${d['outgoingValueAfn']}')??0));
+    final exchangeIn=malchaIn.fold<double>(0,(a,d)=>a+(double.tryParse('${d['incomingValueAfn']}')??0));
+    final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
+    final totalCost=baseCost+extraBuys+fees;
+    final estimatedProfit = sales + exchangeOut - totalCost;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('این موتر سابقه مالی یا مالچه دارد؛ برای حفظ حسابداری حذف مستقیم آن مجاز نیست. وضعیت موتر را اصلاح کنید.'),
+        ));
+        return;
+      }
+    }
+    if (table == 'deals') {
+      final selected = await Store.db.query('deals', where:'id=?', whereArgs:[id], limit:1);
+      if (selected.isNotEmpty && selected.first['type'] == 'مالچه/تبدیلی') {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('حذف مستقیم مالچه غیرفعال است؛ ابتدا باید برگشت کامل دو موتر و تسویه‌ها پیاده‌سازی شود.'),
+        ));
+        return;
+      }
+    }
+    await Store.db.transaction((txn) async {
+      if (table == 'partners') {
+        await txn.delete('partner_entries', where:'partnerId=?', whereArgs:[id]);
+      }
+      await txn.delete(table, where:'id=?', whereArgs:[id]);
+    });
+    await refresh();
+  }
+  Future<void> showCar(Map<String,dynamic> c) async {
+    final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
     final carDeals = await Store.db.query('deals', where:'carId=? OR secondCarId=?', whereArgs:[c['id'],c['id']], orderBy:'date DESC');
     final sales=carDeals.where((d)=>d['type']=='فروش' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
     final extraBuys=carDeals.where((d)=>d['type']=='خرید' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
@@ -249,8 +293,8 @@ class _HomeState extends State<Home> {
         Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),
         const Divider(),
         const Text('خلاصه حساب موتر (مبالغ معادل افغانی)',style:TextStyle(fontWeight:FontWeight.bold)),
-        Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nارزش موتر دریافت‌شده در مالچه: ${exchangeIn.toStringAsFixed(2)} AFN\nپول دریافتی مالچه: ${cashReceived.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${baseCost.toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nارزش موتر داده‌شده در مالچه: ${exchangeOut.toStringAsFixed(2)} AFN\nپول پرداختی مالچه: ${cashPaid.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
-        Text('مجموع مصارف با پول پرداختی مالچه: ${totalCostIncludingExchangeCash.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
+        Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nارزش توافقی موتر داده‌شده در مالچه: ${exchangeOut.toStringAsFixed(2)} AFN\nارزش توافقی موتر دریافت‌شده در مالچه (مبنای خرید): ${exchangeIn.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${baseCost.toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
+        Text('مجموع مصارف ثبت‌شده: ${totalCost.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
         Text('${estimatedProfit>=0?'سود':'زیان'} تخمینی: ${estimatedProfit.abs().toStringAsFixed(2)} AFN',style:TextStyle(fontWeight:FontWeight.bold,color:estimatedProfit>=0?Colors.green:Colors.red)),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
         ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text((d['kind'] ?? 'سند').toString()),subtitle:Text((d['createdAt'] ?? '').toString()),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
