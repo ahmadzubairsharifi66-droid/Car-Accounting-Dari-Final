@@ -332,6 +332,16 @@ class _HomeState extends State<Home> {
       ]));
   }
   Future<void> editDeal(Map<String,dynamic> d) async {
+    // Legacy malcha records are mirrored in a separate ledger. Until the
+    // linked ledger update/reversal is implemented atomically, block edits
+    // here rather than leaving the two accounting records inconsistent.
+    if (d['type'] == 'مالچه/تبدیلی') {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('اصلاح مستقیم مالچه فعلاً بسته است تا هر دو موتر و دفتر مالچه یک‌جا و بدون اختلاف اصلاح شوند.'),
+      ));
+      return;
+    }
     final amount=TextEditingController(text:'${d['amount']}');
     final date=TextEditingController(text:'${d['date'] ?? ''}');
     final rate=TextEditingController(text:'${d['rate']}');
@@ -428,7 +438,7 @@ class _HomeState extends State<Home> {
         }
       }
       await Store.db.transaction((txn)async{
-        final dealId=await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
+        await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
         if(type=='مالچه/تبدیلی'){
           final outgoingAfn=toAfn(v1,'AFN',1),incomingAfn=toAfn(v2,'AFN',1);
           MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cash!,receivableAfn:0);
