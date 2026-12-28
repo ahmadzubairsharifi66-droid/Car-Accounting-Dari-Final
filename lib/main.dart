@@ -91,12 +91,25 @@ class _HomeState extends State<Home> {
   }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
+    final carDeals = await Store.db.query('deals', where:'carId=?', whereArgs:[c['id']], orderBy:'date DESC');
+    double converted(dynamic amount, dynamic rate) =>
+        (double.tryParse('${amount ?? 0}') ?? 0) * (double.tryParse('${rate ?? 1}') ?? 1);
+    final sales = carDeals.where((d)=>d['type']=='فروش').fold<double>(0,(a,d)=>a+converted(d['amount'],d['rate']));
+    final extraBuys = carDeals.where((d)=>d['type']=='خرید').fold<double>(0,(a,d)=>a+converted(d['amount'],d['rate']));
+    final fees = carDeals.fold<double>(0,(a,d)=>a+converted(d['commission'],d['rate'])+converted(d['repair'],d['rate']));
+    final totalCost = converted(c['buy'],c['buyRate']) + extraBuys + fees;
+    final estimatedProfit = sales - totalCost;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
         if(c['photo'] != null && File(c['photo']).existsSync()) Image.file(File(c['photo']),height:150,fit:BoxFit.cover),
         Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),
+        const Divider(),
+        const Text('خلاصه حساب موتر (مبالغ معادل افغانی)',style:TextStyle(fontWeight:FontWeight.bold)),
+        Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${converted(c['buy'],c['buyRate']).toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
+        Text('مجموع مصارف: ${totalCost.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
+        Text('${estimatedProfit>=0?'سود':'زیان'} تخمینی: ${estimatedProfit.abs().toStringAsFixed(2)} AFN',style:TextStyle(fontWeight:FontWeight.bold,color:estimatedProfit>=0?Colors.green:Colors.red)),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
         ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text((d['kind'] ?? 'سند').toString()),subtitle:Text((d['createdAt'] ?? '').toString()),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
         OutlinedButton.icon(onPressed:()async{
