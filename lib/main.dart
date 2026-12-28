@@ -135,8 +135,12 @@ class _HomeState extends State<Home> {
     final sales = carDeals.where((d)=>d['type']=='فروش').fold<double>(0,(a,d)=>a+converted(d['amount'],d['rate']));
     final extraBuys = carDeals.where((d)=>d['type']=='خرید').fold<double>(0,(a,d)=>a+converted(d['amount'],d['rate']));
     final fees = carDeals.fold<double>(0,(a,d)=>a+converted(d['commission'],d['rate'])+converted(d['repair'],d['rate']));
+    final exchangeOut = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['firstCarValue']??0}')??0));
+    final exchangeIn = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['secondCarValue']??0}')??0));
+    final cashReceived = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['cashDifference']??0}')??0));
+    final cashPaid = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a-(double.tryParse('${d['cashDifference']??0}')??0));
     final totalCost = converted(c['buy'],c['buyRate']) + extraBuys + fees;
-    final estimatedProfit = sales - totalCost;
+    final estimatedProfit = sales + cashReceived + exchangeIn - totalCost - exchangeOut - cashPaid;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
@@ -145,7 +149,7 @@ class _HomeState extends State<Home> {
         Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),
         const Divider(),
         const Text('خلاصه حساب موتر (مبالغ معادل افغانی)',style:TextStyle(fontWeight:FontWeight.bold)),
-        Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${converted(c['buy'],c['buyRate']).toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
+        Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nارزش موتر دریافت‌شده در مالچه: ${exchangeIn.toStringAsFixed(2)} AFN\nپول دریافتی مالچه: ${cashReceived.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${converted(c['buy'],c['buyRate']).toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nارزش موتر داده‌شده در مالچه: ${exchangeOut.toStringAsFixed(2)} AFN\nپول پرداختی مالچه: ${cashPaid.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
         Text('مجموع مصارف: ${totalCost.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
         Text('${estimatedProfit>=0?'سود':'زیان'} تخمینی: ${estimatedProfit.abs().toStringAsFixed(2)} AFN',style:TextStyle(fontWeight:FontWeight.bold,color:estimatedProfit>=0?Colors.green:Colors.red)),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
