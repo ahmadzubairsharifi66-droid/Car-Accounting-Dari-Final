@@ -70,7 +70,7 @@ class _HomeState extends State<Home> {
       field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت'),
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.camera);if(x!=null)photo=x.path;},icon:const Icon(Icons.camera_alt),label:const Text('عکس با دوربین')),
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)photo=x.path;},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('cars',{'name':name.text,'plate':plate.text,'buy':double.tryParse(buy.text)??0,'buyDate':intl.intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),'buyRate':double.tryParse(rate.text)??1,'photo':photo,'notes':notes.text});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('cars',{'name':name.text,'plate':plate.text,'buy':double.tryParse(buy.text)??0,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),'buyRate':double.tryParse(rate.text)??1,'photo':photo,'notes':notes.text});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
   }
   Future<void> addDeal() async {
     final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),notes=TextEditingController();
