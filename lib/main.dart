@@ -110,6 +110,9 @@ class _HomeState extends State<Home> {
         await txn.delete('documents', where:'carId=?', whereArgs:[id]);
         await txn.delete('deals', where:'carId=?', whereArgs:[id]);
       }
+      if (table == 'partners') {
+        await txn.delete('partner_entries', where:'partnerId=?', whereArgs:[id]);
+      }
       await txn.delete(table, where:'id=?', whereArgs:[id]);
     });
     await refresh();
@@ -350,7 +353,25 @@ class _HomeState extends State<Home> {
   }
   Future<void> addPartner() async {
     final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت شریک'),content:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('partners',{'name':name.text,'capital':double.tryParse(capital.text)??0,'withdrawn':double.tryParse(withdraw.text)??0,'profit':double.tryParse(profit.text)??0});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ثبت شریک'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final c=double.tryParse(capital.text),w=double.tryParse(withdraw.text),p=double.tryParse(profit.text);
+          if(name.text.trim().isEmpty||c==null||w==null||p==null||c<0||w<0||p<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید.')));
+            return;
+          }
+          await Store.db.insert('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p});
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره'))
+      ]
+    ));
   }
   Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()),keyboardType:label.contains('نام')||label.contains('یادداشت')||label.contains('طرف')||label.contains('پلیت')?TextInputType.text:const TextInputType.numberWithOptions(decimal:true)));
 }
