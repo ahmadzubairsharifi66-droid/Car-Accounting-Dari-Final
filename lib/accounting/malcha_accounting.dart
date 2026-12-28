@@ -10,7 +10,6 @@ class MalchaSettlement {
   });
   final double outgoingValueAfn, incomingValueAfn;
   final double cashReceivedAfn, cashPaidAfn, receivableAfn, payableAfn;
-
   double get imbalanceAfn => outgoingValueAfn - incomingValueAfn
       - cashReceivedAfn + cashPaidAfn - receivableAfn + payableAfn;
 
@@ -35,7 +34,6 @@ class MalchaSettlement {
     }
   }
 }
-
 class MalchaAccounting {
   static double toAfn({required double amount, required String currency,
     required double afnPerUnit}) {
@@ -51,7 +49,6 @@ class MalchaAccounting {
     }
     return amount * (currency == 'AFN' ? 1 : afnPerUnit);
   }
-
   static double disposalProfitAfn({required double outgoingFairValueAfn,
     required double carryingCostAfn, required double disposalExpensesAfn}) {
     _nonNegative(outgoingFairValueAfn, 'ارزش موتر واگذار شده');
@@ -59,14 +56,12 @@ class MalchaAccounting {
     _nonNegative(disposalExpensesAfn, 'مصارف واگذاری');
     return outgoingFairValueAfn - carryingCostAfn - disposalExpensesAfn;
   }
-
   static double incomingOpeningCostAfn({required double incomingFairValueAfn,
     required double directAcquisitionExpensesAfn}) {
     _nonNegative(incomingFairValueAfn, 'ارزش موتر دریافت شده');
     _nonNegative(directAcquisitionExpensesAfn, 'مصارف مستقیم دریافت');
     return incomingFairValueAfn + directAcquisitionExpensesAfn;
   }
-
   static void _nonNegative(double value, String label) {
     if (!value.isFinite || value < 0) {
       throw ArgumentError(label + ' باید عدد معتبر و غیرمنفی باشد.');
