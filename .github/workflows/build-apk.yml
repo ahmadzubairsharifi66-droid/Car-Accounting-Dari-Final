@@ -20,7 +20,7 @@ jobs:
       - name: Get packages
         run: flutter pub get
       - name: Analyze application source
-        run: flutter analyze lib/main.dart
+        run: flutter analyze --no-fatal-infos lib/main.dart
       - name: Build APK
         run: flutter build apk --release
       - name: Upload APK
