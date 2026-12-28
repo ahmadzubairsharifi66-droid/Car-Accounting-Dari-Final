@@ -384,7 +384,7 @@ class _HomeState extends State<Home> {
         if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
         if(type=='مالچه/تبدیلی' && cars.length>1) ...[
           DropdownButtonFormField<int>(value:secondCarId,decoration:const InputDecoration(labelText:'موتر دوم'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>secondCarId=v)),
-          field(firstValue,'ارزش موتر اول به افغانی'),field(secondValue,'ارزش موتر دوم به افغانی'),field(cashDifference,'تفاوت نقدی؛ دریافتی مثبت، پرداختی منفی')
+          field(firstValue,'ارزش موتر اول ($currency)'),field(secondValue,'ارزش موتر دوم ($currency)'),field(cashDifference,'تفاوت نقدی؛ دریافتی مثبت، پرداختی منفی')
         ],
         field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),
         field(amount,'مبلغ'),
@@ -437,7 +437,7 @@ class _HomeState extends State<Home> {
         DropdownButtonFormField<int>(value:secondCarId,decoration:const InputDecoration(labelText:'موتر دوم در تبادله'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>secondCarId=v)),
         field(firstValue,'ارزش موتر اول به افغانی'),
         field(secondValue,'ارزش موتر دوم به افغانی'),
-        field(cashDifference,'تفاوت نقدی به افغانی؛ دریافتی مثبت، پرداختی منفی')
+        field(cashDifference,'تفاوت نقدی ($currency)؛ دریافتی مثبت، پرداختی منفی')
       ],
       field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
       field(rate,'نرخ ارز همین معامله (هر واحد به افغانی)'),field(person,'طرف معامله'),field(buyCommission,'کمیشن خرید'),field(sellCommission,'کمیشن فروش'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
@@ -462,11 +462,11 @@ class _HomeState extends State<Home> {
       await Store.db.transaction((txn)async{
         await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
         if(type=='مالچه/تبدیلی'){
-          final outgoingAfn=toAfn(v1,'AFN',1),incomingAfn=toAfn(v2,'AFN',1);
-          MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cash!,receivableAfn:0);
-          await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cash,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
+          final outgoingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);\n          final incomingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);\n          final cashNetAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
+          MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cashNetAfn,receivableAfn:0);
+          await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cashNetAfn,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
           await txn.update('cars',{'status':'exchanged'},where:'id=?',whereArgs:[carId]);
-          await txn.update('cars',{'status':'inventory','buy':v2,'buyCurrency':'AFN','buyRate':1,'buyDate':date.text.trim()},where:'id=?',whereArgs:[secondCarId]);
+          await txn.update('cars',{'status':'inventory','buy':incomingAfn,'buyCurrency':'AFN','buyRate':1,'buyDate':date.text.trim()},where:'id=?',whereArgs:[secondCarId]);
         }
       });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
