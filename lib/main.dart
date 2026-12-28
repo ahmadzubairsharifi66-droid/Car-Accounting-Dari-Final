@@ -15,13 +15,17 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 3,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 4,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT)');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
         await d.execute('CREATE TABLE partner_entries(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT)');
+        await d.execute('ALTER TABLE deals ADD COLUMN secondCarId INTEGER');
+        await d.execute('ALTER TABLE deals ADD COLUMN firstCarValue REAL');
+        await d.execute('ALTER TABLE deals ADD COLUMN secondCarValue REAL');
+        await d.execute('ALTER TABLE deals ADD COLUMN cashDifference REAL DEFAULT 0');
 
       },
       onUpgrade: (d, oldVersion, newVersion) async {
@@ -33,6 +37,12 @@ class Store {
           await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'سرمایه اولیه',capital,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE capital>0");
           await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'برداشت قبلی',withdrawn,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE withdrawn>0");
           await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'مفاد قبلی',profit,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE profit>0");
+        }
+        if (oldVersion < 4) {
+          await d.execute('ALTER TABLE deals ADD COLUMN secondCarId INTEGER');
+          await d.execute('ALTER TABLE deals ADD COLUMN firstCarValue REAL');
+          await d.execute('ALTER TABLE deals ADD COLUMN secondCarValue REAL');
+          await d.execute('ALTER TABLE deals ADD COLUMN cashDifference REAL DEFAULT 0');
         }
       });
   }
