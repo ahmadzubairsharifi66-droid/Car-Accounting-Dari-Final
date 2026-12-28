@@ -15,16 +15,24 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 2,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 3,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT)');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
+        await d.execute('CREATE TABLE partner_entries(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT)');
+
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
+        }
+        if (oldVersion < 3) {
+          await d.execute('CREATE TABLE partner_entries(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT)');
+          await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'سرمایه اولیه',capital,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE capital>0");
+          await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'برداشت قبلی',withdrawn,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE withdrawn>0");
+          await d.execute("INSERT INTO partner_entries(partnerId,kind,amount,date,notes) SELECT id,'مفاد قبلی',profit,datetime('now'),'ثبت از حساب قبلی' FROM partners WHERE profit>0");
         }
       });
   }
@@ -77,7 +85,11 @@ class _HomeState extends State<Home> {
       subtitle:Text('سرمایه: ${capital.toStringAsFixed(2)} | برداشت: ${withdrawn.toStringAsFixed(2)} | مفاد: ${profit.toStringAsFixed(2)}\nبدهکاری به حساب: ${debt.toStringAsFixed(2)}'),
       isThreeLine:true,
       onTap:()=>editPartner(x),
-      trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))
+      trailing:Wrap(spacing:0,children:[
+        IconButton(tooltip:'ثبت سرمایه، برداشت یا مفاد',icon:const Icon(Icons.add_card),onPressed:()=>recordPartnerMovement(x)),
+        IconButton(tooltip:'تاریخچه حساب',icon:const Icon(Icons.history),onPressed:()=>showPartnerHistory(x)),
+        IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))
+      ])
     ));
   }).toList()));
   Future<void> delete(String table,int id) async {
@@ -270,6 +282,46 @@ class _HomeState extends State<Home> {
       await Store.db.insert('deals',{'carId':carId,'type':type,'amount':value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':fee,'repair':repairCost,'notes':notes.text});
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))])));
+  }
+  Future<void> recordPartnerMovement(Map<String,dynamic> partner) async {
+    final amount=TextEditingController();
+    final notes=TextEditingController();
+    String kind='سرمایه';
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
+      title:Text('ثبت حرکت حساب: ${partner['name']}'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع حرکت'),items:['سرمایه','برداشت','مفاد'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>set(()=>kind=v!)),
+        field(amount,'مبلغ به افغانی'),field(notes,'توضیحات')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final value=double.tryParse(amount.text);
+          if(value==null||value<=0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر باشد.')));
+            return;
+          }
+          final column=kind=='سرمایه'?'capital':kind=='برداشت'?'withdrawn':'profit';
+          await Store.db.transaction((txn)async{
+            await txn.insert('partner_entries',{'partnerId':partner['id'],'kind':kind,'amount':value,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':notes.text.trim()});
+            await txn.rawUpdate('UPDATE partners SET $column = COALESCE($column,0) + ? WHERE id=?',[value,partner['id']]);
+          });
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ثبت حرکت'))
+      ]
+    )));
+  }
+  Future<void> showPartnerHistory(Map<String,dynamic> partner) async {
+    final entries=await Store.db.query('partner_entries',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'id DESC');
+    if(!mounted)return;
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('تاریخچه حساب ${partner['name']}'),
+      content:SizedBox(width:380,child:entries.isEmpty?const Text('هنوز حرکتی ثبت نشده است.'):ListView(shrinkWrap:true,children:entries.map((e)=>ListTile(
+        dense:true,title:Text('${e['kind']} — ${e['amount']} AFN'),subtitle:Text('${e['date']}\n${e['notes']??''}')
+      )).toList())),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))]
+    ));
   }
   Future<void> editPartner(Map<String,dynamic> partner) async {
     final name=TextEditingController(text:'${partner['name']??''}');
