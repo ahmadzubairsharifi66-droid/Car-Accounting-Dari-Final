@@ -66,7 +66,20 @@ class _HomeState extends State<Home> {
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
   Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
-  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
+  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x){
+    final capital=(double.tryParse('${x['capital']}')??0);
+    final withdrawn=(double.tryParse('${x['withdrawn']}')??0);
+    final profit=(double.tryParse('${x['profit']}')??0);
+    final debt=(withdrawn-capital-profit).clamp(0.0,double.infinity);
+    return Card(child:ListTile(
+      leading:const Icon(Icons.person),
+      title:Text(x['name']??''),
+      subtitle:Text('سرمایه: ${capital.toStringAsFixed(2)} | برداشت: ${withdrawn.toStringAsFixed(2)} | مفاد: ${profit.toStringAsFixed(2)}\nبدهکاری به حساب: ${debt.toStringAsFixed(2)}'),
+      isThreeLine:true,
+      onTap:()=>editPartner(x),
+      trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))
+    ));
+  }).toList()));
   Future<void> delete(String table,int id) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -249,6 +262,31 @@ class _HomeState extends State<Home> {
       await Store.db.insert('deals',{'carId':carId,'type':type,'amount':value,'currency':currency,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':exchangeRate,'person':person.text.trim(),'commission':fee,'repair':repairCost,'notes':notes.text});
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))])));
+  }
+  Future<void> editPartner(Map<String,dynamic> partner) async {
+    final name=TextEditingController(text:'${partner['name']??''}');
+    final capital=TextEditingController(text:'${partner['capital']??0}');
+    final withdraw=TextEditingController(text:'${partner['withdrawn']??0}');
+    final profit=TextEditingController(text:'${partner['profit']??0}');
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('اصلاح حساب شریک'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final c=double.tryParse(capital.text),w=double.tryParse(withdraw.text),p=double.tryParse(profit.text);
+          if(name.text.trim().isEmpty||c==null||w==null||p==null||c<0||w<0||p<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('معلومات شریک و ارقام را درست وارد کنید.')));
+            return;
+          }
+          await Store.db.update('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p},where:'id=?',whereArgs:[partner['id']]);
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره اصلاحات'))
+      ]
+    ));
   }
   Future<void> addPartner() async {
     final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
