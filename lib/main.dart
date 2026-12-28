@@ -129,7 +129,7 @@ class _HomeState extends State<Home> {
   ]));
   double sum(String key)=>partners.fold(0.0,(a,b)=>a+(double.tryParse('${b[key]}')??0));
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
-  Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
+  Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0} | وضعیت: ${c['status']=='exchanged'?'واگذار شده':'موجود'}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
   Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x){
     final capital=(double.tryParse('${x['capital']}')??0);
@@ -367,12 +367,29 @@ class _HomeState extends State<Home> {
       final buyFee=double.tryParse(buyCommission.text),sellFee=double.tryParse(sellCommission.text),repairCost=double.tryParse(repair.text);
       final parsedDate=DateTime.tryParse(date.text.trim());
       final v1=double.tryParse(firstValue.text),v2=double.tryParse(secondValue.text),cash=double.tryParse(cashDifference.text);
-      final exchangeInvalid=type=='مالچه/تبدیلی' && (cars.length<2 || secondCarId==null || secondCarId==carId || v1==null || v1<=0 || v2==null || v2<=0 || cash==null);
-      if(carId==null || value==null || value<=0 || exchangeRate==null || exchangeRate<=0 || parsedDate==null || buyFee==null || buyFee<0 || sellFee==null || sellFee<0 || repairCost==null || repairCost<0 || exchangeInvalid){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موتر، مبلغ، نرخ ارز، کمیشن و مصرف ترمیم را درست وارد کنید.')));
+      final exchangeInvalid=type=='مالچه/تبدیلی' && (cars.length<2 || secondCarId==null || secondCarId==carId || v1==null || v1<=0 || v2==null || v2<=0 || cash==null || ((v1-v2)-cash).abs()>0.01);
+      if(carId==null || (type!='مالچه/تبدیلی' && (value==null || value<=0)) || exchangeRate==null || exchangeRate<=0 || parsedDate==null || buyFee==null || buyFee<0 || sellFee==null || sellFee<0 || repairCost==null || repairCost<0 || exchangeInvalid){
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(type=='مالچه/تبدیلی'?'توازن مالچه درست نیست: ارزش موتر اول منهای ارزش موتر دوم باید با پول خالص دریافتی برابر باشد.':'موتر، مبلغ، نرخ ارز، کمیشن و مصرف ترمیم را درست وارد کنید.')));
         return;
       }
-      await Store.db.insert('deals',{'carId':carId,'type':type,'amount':value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
+      if(type=='مالچه/تبدیلی'){
+        final outgoing= cars.firstWhere((x)=>x['id']==carId);
+        final incoming= cars.firstWhere((x)=>x['id']==secondCarId);
+        if(outgoing['status']=='exchanged' || incoming['status']=='exchanged'){
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('یکی از موترها قبلاً از موجودی خارج شده است.')));
+          return;
+        }
+      }
+      await Store.db.transaction((txn)async{
+        final dealId=await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
+        if(type=='مالچه/تبدیلی'){
+          final outgoingAfn=toAfn(v1,'AFN',1),incomingAfn=toAfn(v2,'AFN',1);
+          MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cash!,receivableAfn:0);
+          await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cash,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
+          await txn.update('cars',{'status':'exchanged'},where:'id=?',whereArgs:[carId]);
+          await txn.update('cars',{'status':'inventory','buy':v1,'buyCurrency':'AFN','buyRate':1,'buyDate':date.text.trim()},where:'id=?',whereArgs:[secondCarId]);
+        }
+      });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))])));
   }
