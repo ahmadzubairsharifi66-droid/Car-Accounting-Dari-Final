@@ -99,7 +99,42 @@ class _HomeState extends State<Home> {
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))]
     ));
   }
-  Future<void> showDeal(Map<String,dynamic> d) async { await showDialog(context:context,builder:(_)=>AlertDialog(title:Text(d['type']),content:Text('مبلغ: ${d['amount']} ${d['currency']}\nتاریخ: ${d['date']}\nنرخ: ${d['rate']}\nطرف معامله: ${d['person']}\nکمیشن: ${d['commission']}\nترمیم: ${d['repair']}\nیادداشت: ${d['notes']}'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('بستن'))])); }
+  Future<void> showDeal(Map<String,dynamic> d) async {
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(d['type'] ?? 'معامله'),
+      content:Text('مبلغ: ${d['amount']} ${d['currency']}\\nتاریخ: ${d['date']}\\nنرخ: ${d['rate']}\\nطرف معامله: ${d['person']}\\nکمیشن: ${d['commission']}\\nترمیم: ${d['repair']}\\nیادداشت: ${d['notes']}'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
+      ]));
+  }
+  Future<void> editDeal(Map<String,dynamic> d) async {
+    final amount=TextEditingController(text:'${d['amount']}');
+    final rate=TextEditingController(text:'${d['rate']}');
+    final person=TextEditingController(text:d['person'] ?? '');
+    final commission=TextEditingController(text:'${d['commission'] ?? 0}');
+    final repair=TextEditingController(text:'${d['repair'] ?? 0}');
+    final notes=TextEditingController(text:d['notes'] ?? '');
+    String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN';
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
+      title:const Text('اصلاح معامله'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
+        field(amount,'مبلغ'),
+        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+        field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
+          if(a==null||a<0||r==null||r<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ یا نرخ ارز معتبر نیست')));return;}
+          await Store.db.update('deals',{'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,'commission':double.tryParse(commission.text)??0,'repair':double.tryParse(repair.text)??0,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره اصلاحات'))
+      ])));
+  }
   Future<void> addCar() async {
     final name=TextEditingController(),plate=TextEditingController(),buy=TextEditingController(),rate=TextEditingController(),notes=TextEditingController();
     String? photo; final picker=ImagePicker();
