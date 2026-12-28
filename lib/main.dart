@@ -152,7 +152,11 @@ class _HomeState extends State<Home> {
     final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
     final totalCost=baseCost+extraBuys+fees;
     final cashPaid=cashReceived<0?cashReceived.abs():0;
-    final estimatedProfit = sales + exchangeIn + cashReceived - totalCost;
+    // Cash paid during an exchange is an acquisition cost of this vehicle.
+    // Cash received is already included in net exchange proceeds, never in costs.
+    final totalCostIncludingExchangeCash = totalCost + cashPaid;
+    final netExchangeCashReceived = cashReceived > 0 ? cashReceived : 0;
+    final estimatedProfit = sales + exchangeIn + netExchangeCashReceived - totalCostIncludingExchangeCash;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
@@ -162,7 +166,7 @@ class _HomeState extends State<Home> {
         const Divider(),
         const Text('خلاصه حساب موتر (مبالغ معادل افغانی)',style:TextStyle(fontWeight:FontWeight.bold)),
         Text('عواید فروش: ${sales.toStringAsFixed(2)} AFN\nارزش موتر دریافت‌شده در مالچه: ${exchangeIn.toStringAsFixed(2)} AFN\nپول دریافتی مالچه: ${cashReceived.toStringAsFixed(2)} AFN\nقیمت خرید ثبت‌شده: ${baseCost.toStringAsFixed(2)} AFN\nخریدهای اضافی: ${extraBuys.toStringAsFixed(2)} AFN\nارزش موتر داده‌شده در مالچه: ${exchangeOut.toStringAsFixed(2)} AFN\nپول پرداختی مالچه: ${cashPaid.toStringAsFixed(2)} AFN\nکمیشن و ترمیم: ${fees.toStringAsFixed(2)} AFN'),
-        Text('مجموع مصارف: ${totalCost.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
+        Text('مجموع مصارف با پول پرداختی مالچه: ${totalCostIncludingExchangeCash.toStringAsFixed(2)} AFN',style:const TextStyle(fontWeight:FontWeight.bold)),
         Text('${estimatedProfit>=0?'سود':'زیان'} تخمینی: ${estimatedProfit.abs().toStringAsFixed(2)} AFN',style:TextStyle(fontWeight:FontWeight.bold,color:estimatedProfit>=0?Colors.green:Colors.red)),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
         ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text((d['kind'] ?? 'سند').toString()),subtitle:Text((d['createdAt'] ?? '').toString()),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
