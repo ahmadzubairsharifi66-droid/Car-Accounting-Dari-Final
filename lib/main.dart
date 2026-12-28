@@ -142,8 +142,8 @@ class _HomeState extends State<Home> {
     final carDeals = await Store.db.query('deals', where:'carId=? OR secondCarId=?', whereArgs:[c['id'],c['id']], orderBy:'date DESC');
     final sales=carDeals.where((d)=>d['type']=='فروش' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
     final extraBuys=carDeals.where((d)=>d['type']=='خرید' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
-    final buyFees=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['buyCommission']??(d['type']=='خرید'?d['commission']:0),d['currency'],d['rate']));
-    final sellFees=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??(d['type']=='فروش'?d['commission']:0),d['currency'],d['rate']));
+    final buyFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='خرید').fold<double>(0,(a,d)=>a+toAfn(d['buyCommission']??d['commission']??0,d['currency'],d['rate']));
+    final sellFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='فروش').fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??d['commission']??0,d['currency'],d['rate']));
     final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
     final fees=buyFees+sellFees+repairs;
         final exchangeOut=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['firstCarValue']??0}')??0):(d['secondCarId']==c['id']?(double.tryParse('${d['secondCarValue']??0}')??0):0)));
@@ -213,7 +213,7 @@ class _HomeState extends State<Home> {
         },icon:const Icon(Icons.camera_alt),label:const Text('تغییر عکس با دوربین')),
         OutlinedButton.icon(onPressed:()async{
           final x=await picker.pickImage(source:ImageSource.gallery,imageQuality:85);
-          if(x!=null){photo=x.path;if(ctx.mounted)(ctx as Element).markNeedsBuild();}
+          if(x!=null){photo=await keepImage(x);if(ctx.mounted)(ctx as Element).markNeedsBuild();}
         },icon:const Icon(Icons.photo_library),label:const Text('تغییر عکس از گالری')),
       ])),
       actions:[
@@ -393,7 +393,26 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('معلومات شریک و ارقام را درست وارد کنید.')));
             return;
           }
-          await Store.db.update('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p},where:'id=?',whereArgs:[partner['id']]);
+          final oldCapital=double.tryParse('${partner['capital']}')??0;
+          final oldWithdraw=double.tryParse('${partner['withdrawn']}')??0;
+          final oldProfit=double.tryParse('${partner['profit']}')??0;
+          await Store.db.transaction((txn)async{
+            Future<void> logAdjustment(String kind,double oldValue,double newValue) async {
+              final delta=newValue-oldValue;
+              if(delta.abs()<0.000001)return;
+              await txn.insert('partner_entries',{
+                'partnerId':partner['id'],
+                'kind':'اصلاح $kind',
+                'amount':delta.abs(),
+                'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                'notes':'تعدیل دستی حساب: ${delta>=0?'+':''}${delta.toStringAsFixed(2)} AFN'
+              });
+            }
+            await logAdjustment('سرمایه',oldCapital,c);
+            await logAdjustment('برداشت',oldWithdraw,w);
+            await logAdjustment('مفاد',oldProfit,p);
+            await txn.update('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p},where:'id=?',whereArgs:[partner['id']]);
+          });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره اصلاحات'))
@@ -415,7 +434,19 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید.')));
             return;
           }
-          await Store.db.insert('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p});
+          await Store.db.transaction((txn)async{
+            final id=await txn.insert('partners',{'name':name.text.trim(),'capital':c,'withdrawn':w,'profit':p});
+            final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+            for(final entry in <Map<String,dynamic>>[
+              {'kind':'سرمایه اولیه','amount':c},
+              {'kind':'برداشت اولیه','amount':w},
+              {'kind':'مفاد اولیه','amount':p},
+            ]){
+              if((entry['amount'] as double)>0){
+                await txn.insert('partner_entries',{'partnerId':id,'kind':entry['kind'],'amount':entry['amount'],'date':now,'notes':'ثبت هنگام ایجاد حساب شریک'});
+              }
+            }
+          });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره'))
