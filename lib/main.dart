@@ -116,13 +116,13 @@ class MalchaAccounting {
   }
   static double disposalProfit({required double agreedOutgoingValueAfn,
     required double carryingCostAfn, required double directDisposalExpensesAfn}) =>
-      MalchaAccountingRules.disposalProfitAfn(
+      malcha_rules.MalchaAccounting.disposalProfitAfn(
         outgoingFairValueAfn: agreedOutgoingValueAfn,
         carryingCostAfn: carryingCostAfn,
         disposalExpensesAfn: directDisposalExpensesAfn);
   static double receivedVehicleOpeningCost({required double agreedIncomingValueAfn,
     required double directReceivingExpensesAfn}) =>
-      MalchaAccountingRules.incomingOpeningCostAfn(
+      malcha_rules.MalchaAccounting.incomingOpeningCostAfn(
         incomingFairValueAfn: agreedIncomingValueAfn,
         directAcquisitionExpensesAfn: directReceivingExpensesAfn);
   static void validate({required int outgoingCarId, required int incomingCarId,
@@ -465,8 +465,8 @@ class _HomeState extends State<Home> {
         await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
         if(type=='مالچه/تبدیلی'){
           final outgoingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);
-          final incomingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);
-          final cashNetAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
+          final incomingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);
+          final cashNetAfn=malcha_rules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
           MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cashNetAfn,receivableAfn:0);
           await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cashNetAfn,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
           await txn.update('cars',{'status':'exchanged'},where:'id=?',whereArgs:[carId]);
