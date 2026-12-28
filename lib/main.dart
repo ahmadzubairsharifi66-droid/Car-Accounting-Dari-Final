@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
@@ -67,7 +68,37 @@ class _HomeState extends State<Home> {
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
   Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
   Future<void> delete(String table,int id) async { await Store.db.delete(table,where:'id=?',whereArgs:[id]); await refresh(); }
-  Future<void> showCar(Map<String,dynamic> c) async { await showDialog(context:context,builder:(_)=>AlertDialog(title:Text(c['name']),content:Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('بستن'))])); }
+  Future<void> showCar(Map<String,dynamic> c) async {
+    final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
+    if (!mounted) return;
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(c['name'] ?? 'موتر'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(c['photo'] != null && File(c['photo']).existsSync()) Image.file(File(c['photo']),height:150,fit:BoxFit.cover),
+        Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),
+        const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
+        ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text(d['kind'] ?? 'سند'),subtitle:Text(d['createdAt'] ?? ''),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
+        OutlinedButton.icon(onPressed:()async{
+          final kind=await showDialog<String>(context:ctx,builder:(dctx)=>AlertDialog(title:const Text('نوع سند'),actions:[
+            TextButton(onPressed:()=>Navigator.pop(dctx,'سند خرید'),child:const Text('سند خرید')),
+            TextButton(onPressed:()=>Navigator.pop(dctx,'سند فروش'),child:const Text('سند فروش')),
+          ]));
+          if(kind==null)return;
+          final source=await showModalBottomSheet<ImageSource>(context:ctx,builder:(bctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            ListTile(leading:const Icon(Icons.camera_alt),title:const Text('گرفتن عکس'),onTap:()=>Navigator.pop(bctx,ImageSource.camera)),
+            ListTile(leading:const Icon(Icons.photo_library),title:const Text('انتخاب از گالری'),onTap:()=>Navigator.pop(bctx,ImageSource.gallery)),
+          ])));
+          if(source==null)return;
+          final x=await ImagePicker().pickImage(source:source,imageQuality:85);
+          if(x==null)return;
+          await Store.db.insert('documents',{'carId':c['id'],'kind':kind,'path':x.path,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':''});
+          if(ctx.mounted)Navigator.pop(ctx);
+          await showCar(c);
+        },icon:const Icon(Icons.add_a_photo),label:const Text('افزودن سند خرید یا فروش')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))]
+    ));
+  }
   Future<void> showDeal(Map<String,dynamic> d) async { await showDialog(context:context,builder:(_)=>AlertDialog(title:Text(d['type']),content:Text('مبلغ: ${d['amount']} ${d['currency']}\nتاریخ: ${d['date']}\nنرخ: ${d['rate']}\nطرف معامله: ${d['person']}\nکمیشن: ${d['commission']}\nترمیم: ${d['repair']}\nیادداشت: ${d['notes']}'),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('بستن'))])); }
   Future<void> addCar() async {
     final name=TextEditingController(),plate=TextEditingController(),buy=TextEditingController(),rate=TextEditingController(),notes=TextEditingController();
