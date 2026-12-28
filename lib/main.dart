@@ -184,11 +184,36 @@ class _HomeState extends State<Home> {
       ),
     );
     if (confirmed != true) return;
-    await Store.db.transaction((txn) async {
-      if (table == 'cars') {
-        await txn.delete('documents', where:'carId=?', whereArgs:[id]);
-        await txn.delete('deals', where:'carId=? OR secondCarId=?', whereArgs:[id,id]);
+    // Preserve accounting history: a vehicle or exchange deal that has
+    // financial activity must never be hard-deleted from the inventory.
+    if (table == 'cars') {
+      final malchaRows = await Store.db.rawQuery(
+        'SELECT id FROM malcha_transactions WHERE outgoingCarId=? OR incomingCarId=? LIMIT 1',
+        [id, id],
+      );
+      final dealRows = await Store.db.rawQuery(
+        'SELECT id FROM deals WHERE carId=? OR secondCarId=? LIMIT 1',
+        [id, id],
+      );
+      if (malchaRows.isNotEmpty || dealRows.isNotEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('این موتر سابقه مالی یا مالچه دارد؛ برای حفظ حسابداری حذف مستقیم آن مجاز نیست. وضعیت موتر را اصلاح کنید.'),
+        ));
+        return;
       }
+    }
+    if (table == 'deals') {
+      final selected = await Store.db.query('deals', where:'id=?', whereArgs:[id], limit:1);
+      if (selected.isNotEmpty && selected.first['type'] == 'مالچه/تبدیلی') {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('حذف مستقیم مالچه غیرفعال است؛ ابتدا باید برگشت کامل دو موتر و تسویه‌ها پیاده‌سازی شود.'),
+        ));
+        return;
+      }
+    }
+    await Store.db.transaction((txn) async {
       if (table == 'partners') {
         await txn.delete('partner_entries', where:'partnerId=?', whereArgs:[id]);
       }
