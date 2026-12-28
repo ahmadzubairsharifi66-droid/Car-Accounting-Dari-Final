@@ -117,7 +117,52 @@ class _HomeState extends State<Home> {
           await showCar(c);
         },icon:const Icon(Icons.add_a_photo),label:const Text('افزودن سند خرید یا فروش')),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))]
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        FilledButton.icon(onPressed:()async{
+          Navigator.pop(ctx);
+          await editCar(c);
+        },icon:const Icon(Icons.edit),label:const Text('اصلاح مشخصات'))
+      ]
+    ));
+  }
+  Future<void> editCar(Map<String,dynamic> car) async {
+    final name=TextEditingController(text:'${car['name'] ?? ''}');
+    final plate=TextEditingController(text:'${car['plate'] ?? ''}');
+    final buy=TextEditingController(text:'${car['buy'] ?? ''}');
+    final rate=TextEditingController(text:'${car['buyRate'] ?? ''}');
+    final notes=TextEditingController(text:'${car['notes'] ?? ''}');
+    String? photo=car['photo'] as String?;
+    final picker=ImagePicker();
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('اصلاح مشخصات موتر'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت'),
+        OutlinedButton.icon(onPressed:()async{
+          final x=await picker.pickImage(source:ImageSource.camera,imageQuality:85);
+          if(x!=null){photo=x.path;if(ctx.mounted)(ctx as Element).markNeedsBuild();}
+        },icon:const Icon(Icons.camera_alt),label:const Text('تغییر عکس با دوربین')),
+        OutlinedButton.icon(onPressed:()async{
+          final x=await picker.pickImage(source:ImageSource.gallery,imageQuality:85);
+          if(x!=null){photo=x.path;if(ctx.mounted)(ctx as Element).markNeedsBuild();}
+        },icon:const Icon(Icons.photo_library),label:const Text('تغییر عکس از گالری')),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final price=double.tryParse(buy.text), exchangeRate=double.tryParse(rate.text);
+          if(name.text.trim().isEmpty || price==null || price<=0 || exchangeRate==null || exchangeRate<=0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت خرید و نرخ ارز معتبر را وارد کنید.')));
+            return;
+          }
+          await Store.db.update('cars',{
+            'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,
+            'buyRate':exchangeRate,'photo':photo,'notes':notes.text
+          },where:'id=?',whereArgs:[car['id']]);
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره اصلاحات'))
+      ]
     ));
   }
   Future<void> showDeal(Map<String,dynamic> d) async {
