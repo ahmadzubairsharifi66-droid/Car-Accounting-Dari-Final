@@ -16,7 +16,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 6,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 7,
       onCreate: (d, v) async {
         await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'USD', photo TEXT, notes TEXT, status TEXT NOT NULL DEFAULT 'inventory')");
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL DEFAULT 0, buyCommission REAL NOT NULL DEFAULT 0, sellCommission REAL NOT NULL DEFAULT 0, repair REAL, notes TEXT)');
@@ -27,6 +27,13 @@ class Store {
         await d.execute('ALTER TABLE deals ADD COLUMN firstCarValue REAL');
         await d.execute('ALTER TABLE deals ADD COLUMN secondCarValue REAL');
         await d.execute('ALTER TABLE deals ADD COLUMN cashDifference REAL DEFAULT 0');
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, outgoingCarId INTEGER NOT NULL, incomingCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, tradeRate REAL NOT NULL DEFAULT 1, currency TEXT NOT NULL DEFAULT 'AFN', outgoingValue REAL NOT NULL, incomingValue REAL NOT NULL, outgoingValueAfn REAL NOT NULL, incomingValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_outgoing_car ON malcha_transactions(outgoingCarId)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_incoming_car ON malcha_transactions(incomingCarId)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_settlements_tx ON malcha_settlements(malchaId)");
+
 
       },
       onUpgrade: (d, oldVersion, newVersion) async {
@@ -44,9 +51,6 @@ class Store {
           await d.execute('ALTER TABLE deals ADD COLUMN firstCarValue REAL');
           await d.execute('ALTER TABLE deals ADD COLUMN secondCarValue REAL');
           await d.execute('ALTER TABLE deals ADD COLUMN cashDifference REAL DEFAULT 0');
-         await d.execute("CREATE TABLE malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, firstCarId INTEGER NOT NULL, secondCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, firstValueAfn REAL NOT NULL, secondValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
-         await d.execute("CREATE TABLE malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
-         await d.execute("CREATE TABLE malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
 
         }
         if (oldVersion < 5) {
@@ -58,9 +62,14 @@ class Store {
         }
         if (oldVersion < 6) {
           await d.execute("ALTER TABLE cars ADD COLUMN status TEXT NOT NULL DEFAULT 'inventory'");
-         await d.execute("CREATE TABLE malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, firstCarId INTEGER NOT NULL, secondCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, firstValueAfn REAL NOT NULL, secondValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
-         await d.execute("CREATE TABLE malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
-         await d.execute("CREATE TABLE malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
+        }
+        if (oldVersion < 7) {
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, outgoingCarId INTEGER NOT NULL, incomingCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, tradeRate REAL NOT NULL DEFAULT 1, currency TEXT NOT NULL DEFAULT 'AFN', outgoingValue REAL NOT NULL, incomingValue REAL NOT NULL, outgoingValueAfn REAL NOT NULL, incomingValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
+        await d.execute("CREATE TABLE IF NOT EXISTS malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_outgoing_car ON malcha_transactions(outgoingCarId)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_incoming_car ON malcha_transactions(incomingCarId)");
+        await d.execute("CREATE INDEX IF NOT EXISTS idx_malcha_settlements_tx ON malcha_settlements(malchaId)");
         }
       });
   }
