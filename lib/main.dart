@@ -232,59 +232,13 @@ class _HomeState extends State<Home> {
     final sellFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='فروش').fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??d['commission']??0,d['currency'],d['rate']));
     final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
     final fees=buyFees+sellFees+repairs;
-    // The malcha ledger is the source of truth. Outgoing value is disposal
-    // proceeds; incoming value is the received vehicle's opening cost basis.
-    // Never count the received vehicle as income or double-count cash settlement.
+    // Ledger values are AFN: outgoing value is disposal proceeds and incoming
+    // value becomes the received vehicle's opening cost, never sales income.
     final exchangeOut=malchaOut.fold<double>(0,(a,d)=>a+(double.tryParse('${d['outgoingValueAfn']}')??0));
     final exchangeIn=malchaIn.fold<double>(0,(a,d)=>a+(double.tryParse('${d['incomingValueAfn']}')??0));
     final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
     final totalCost=baseCost+extraBuys+fees;
-    final estimatedProfit = sales + exchangeOut - totalCost;
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('این موتر سابقه مالی یا مالچه دارد؛ برای حفظ حسابداری حذف مستقیم آن مجاز نیست. وضعیت موتر را اصلاح کنید.'),
-        ));
-        return;
-      }
-    }
-    if (table == 'deals') {
-      final selected = await Store.db.query('deals', where:'id=?', whereArgs:[id], limit:1);
-      if (selected.isNotEmpty && selected.first['type'] == 'مالچه/تبدیلی') {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('حذف مستقیم مالچه غیرفعال است؛ ابتدا باید برگشت کامل دو موتر و تسویه‌ها پیاده‌سازی شود.'),
-        ));
-        return;
-      }
-    }
-    await Store.db.transaction((txn) async {
-      if (table == 'partners') {
-        await txn.delete('partner_entries', where:'partnerId=?', whereArgs:[id]);
-      }
-      await txn.delete(table, where:'id=?', whereArgs:[id]);
-    });
-    await refresh();
-  }
-  Future<void> showCar(Map<String,dynamic> c) async {
-    final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
-    final carDeals = await Store.db.query('deals', where:'carId=? OR secondCarId=?', whereArgs:[c['id'],c['id']], orderBy:'date DESC');
-    final sales=carDeals.where((d)=>d['type']=='فروش' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
-    final extraBuys=carDeals.where((d)=>d['type']=='خرید' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['amount'],d['currency'],d['rate']));
-    final buyFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='خرید').fold<double>(0,(a,d)=>a+toAfn(d['buyCommission']??d['commission']??0,d['currency'],d['rate']));
-    final sellFees=carDeals.where((d)=>d['carId']==c['id'] && d['type']=='فروش').fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??d['commission']??0,d['currency'],d['rate']));
-    final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
-    final fees=buyFees+sellFees+repairs;
-        final exchangeOut=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['firstCarValue']??0}')??0):(d['secondCarId']==c['id']?(double.tryParse('${d['secondCarValue']??0}')??0):0)));
-    final exchangeIn=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['secondCarValue']??0}')??0):(d['secondCarId']==c['id']?(double.tryParse('${d['firstCarValue']??0}')??0):0)));
-    final cashReceived=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['cashDifference']??0}')??0):(d['secondCarId']==c['id']?-(double.tryParse('${d['cashDifference']??0}')??0):0)));
-    final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
-    final totalCost=baseCost+extraBuys+fees;
-    final cashPaid=cashReceived<0?cashReceived.abs():0;
-    // Cash paid during an exchange is an acquisition cost of this vehicle.
-    // Cash received is already included in net exchange proceeds, never in costs.
-    final totalCostIncludingExchangeCash = totalCost + cashPaid;
-    final netExchangeCashReceived = cashReceived > 0 ? cashReceived : 0;
-    final estimatedProfit = sales + exchangeIn + netExchangeCashReceived - totalCostIncludingExchangeCash;
+    final estimatedProfit=sales+exchangeOut-totalCost;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
