@@ -2,6 +2,8 @@ name: Build Dari Android APK
 on:
   workflow_dispatch:
   push:
+    branches: [ main, accounting-safety-fixes ]
+  pull_request:
     branches: [ main ]
 permissions:
   contents: read
@@ -17,6 +19,8 @@ jobs:
         run: flutter create --platforms=android --org com.caraccounting .
       - name: Get packages
         run: flutter pub get
+      - name: Analyze application source
+        run: flutter analyze --no-fatal-infos lib/main.dart
       - name: Build APK
         run: flutter build apk --release
       - name: Upload APK
