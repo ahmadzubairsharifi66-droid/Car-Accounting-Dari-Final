@@ -1,5 +1,7 @@
 import 'dart:io';
-import 'package:flutter/material.dart';\nimport 'accounting/malcha_accounting.dart' as MalchaAccountingRules;\n
+import 'package:flutter/material.dart';
+import 'accounting/malcha_accounting.dart' as malcha_rules;
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:image_picker/image_picker.dart';
@@ -104,7 +106,7 @@ class MalchaAccounting {
   static double balanceDifference({required double outgoingValueAfn,
     required double incomingValueAfn, required double cashNetAfn,
     required double receivableAfn}) {
-    return MalchaSettlement(
+    return malcha_rules.MalchaSettlement(
       outgoingValueAfn: outgoingValueAfn,
       incomingValueAfn: incomingValueAfn,
       cashReceivedAfn: cashNetAfn > 0 ? cashNetAfn : 0,
@@ -130,7 +132,7 @@ class MalchaAccounting {
     if (outgoingCarId == incomingCarId) {
       throw ArgumentError('یک موتر نمی‌تواند در هر دو طرف مالچه باشد.');
     }
-    MalchaSettlement(
+    malcha_rules.MalchaSettlement(
       outgoingValueAfn: outgoingValueAfn,
       incomingValueAfn: incomingValueAfn,
       cashReceivedAfn: cashNetAfn > 0 ? cashNetAfn : 0,
@@ -462,7 +464,9 @@ class _HomeState extends State<Home> {
       await Store.db.transaction((txn)async{
         await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
         if(type=='مالچه/تبدیلی'){
-          final outgoingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);\n          final incomingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);\n          final cashNetAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
+          final outgoingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);
+          final incomingAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);
+          final cashNetAfn=MalchaAccountingRules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
           MalchaAccounting.validate(outgoingCarId:carId!,incomingCarId:secondCarId!,outgoingValueAfn:outgoingAfn,incomingValueAfn:incomingAfn,cashNetAfn:cashNetAfn,receivableAfn:0);
           await txn.insert('malcha_transactions',{'outgoingCarId':carId,'incomingCarId':secondCarId,'tradeDate':date.text.trim(),'tradeRate':exchangeRate,'currency':currency,'outgoingValue':v1,'incomingValue':v2,'outgoingValueAfn':outgoingAfn,'incomingValueAfn':incomingAfn,'cashNetAfn':cashNetAfn,'receivableAfn':0,'notes':notes.text,'status':'completed','createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())});
           await txn.update('cars',{'status':'exchanged'},where:'id=?',whereArgs:[carId]);
