@@ -146,13 +146,12 @@ class _HomeState extends State<Home> {
     final sellFees=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??(d['type']=='فروش'?d['commission']:0),d['currency'],d['rate']));
     final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
     final fees=buyFees+sellFees+repairs;
-    final exchangeOut = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['firstCarValue']??0}')??0));
-    final exchangeIn = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['secondCarValue']??0}')??0));
-    final cashReceived = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['cashDifference']??0}')??0));
-    final cashPaid = carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a-(double.tryParse('${d['cashDifference']??0}')??0));
+        final exchangeOut=carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['firstCarValue']??0}')??0));
+    final exchangeIn=carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['secondCarValue']??0}')??0));
+    final cashReceived=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['cashDifference']??0}')??0):(d['secondCarId']==c['id']?-(double.tryParse('${d['cashDifference']??0}')??0):0)));
     final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
     final totalCost=baseCost+extraBuys+fees;
-    final estimatedProfit = sales + cashReceived + exchangeIn - totalCost - exchangeOut - cashPaid;
+    final estimatedProfit = sales + exchangeOut + cashReceived - totalCost - exchangeIn;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
@@ -237,7 +236,7 @@ class _HomeState extends State<Home> {
   Future<void> showDeal(Map<String,dynamic> d) async {
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
-      content:Text('مبلغ: ${d['amount']} ${d['currency']}\\nتاریخ: ${d['date']}\\nنرخ: ${d['rate']}\\nطرف معامله: ${d['person']}\\nکمیشن: ${d['commission']}\\nترمیم: ${d['repair']}\\nیادداشت: ${d['notes']}'),
+      content:Text('مبلغ: ${d['amount']} ${d['currency']}\nتاریخ: ${d['date']}\nنرخ: ${d['rate']}\nطرف معامله: ${d['person']}\nکمیشن: ${d['commission']}\nترمیم: ${d['repair']}\nیادداشت: ${d['notes']}'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
         FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
@@ -282,12 +281,12 @@ class _HomeState extends State<Home> {
     final name=TextEditingController(),plate=TextEditingController(),buy=TextEditingController(),buyCurrency=TextEditingController(text:'USD'),rate=TextEditingController(),notes=TextEditingController();
     String? photo; final picker=ImagePicker();
     await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت موتر'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت'),
+      field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(buyCurrency,'واحد پول خرید (AFN/USD/PKR)'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت'),
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.camera);if(x!=null)photo=await keepImage(x);},icon:const Icon(Icons.camera_alt),label:const Text('عکس با دوربین')),
-      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)photo=x.path;},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
+      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)photo=await keepImage(x);},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
       final price=double.tryParse(buy.text), exchangeRate=double.tryParse(rate.text);
-      if(name.text.trim().isEmpty || price==null || price<=0 || exchangeRate==null || exchangeRate<=0){
+      if(name.text.trim().isEmpty || price==null || price<=0 || !['AFN','USD','PKR'].contains(buyCurrency.text.trim().toUpperCase()) || exchangeRate==null || exchangeRate<=0){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت خرید و نرخ ارز معتبر را وارد کنید.')));
         return;
       }
@@ -309,7 +308,7 @@ class _HomeState extends State<Home> {
         field(cashDifference,'تفاوت نقدی به افغانی؛ دریافتی مثبت، پرداختی منفی')
       ],
       field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
-      field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
+      field(rate,'نرخ ارز همین معامله (هر واحد به افغانی)'),field(person,'طرف معامله'),field(buyCommission,'کمیشن خرید'),field(sellCommission,'کمیشن فروش'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
       final value=double.tryParse(amount.text), exchangeRate=double.tryParse(rate.text);
       final buyFee=double.tryParse(buyCommission.text),sellFee=double.tryParse(sellCommission.text),repairCost=double.tryParse(repair.text);
