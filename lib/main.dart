@@ -202,6 +202,7 @@ class _HomeState extends State<Home> {
   }
   Future<void> editDeal(Map<String,dynamic> d) async {
     final amount=TextEditingController(text:'${d['amount']}');
+    final date=TextEditingController(text:'${d['date'] ?? ''}');
     final rate=TextEditingController(text:'${d['rate']}');
     final person=TextEditingController(text:d['person'] ?? '');
     final commission=TextEditingController(text:'${d['commission'] ?? 0}');
@@ -212,6 +213,7 @@ class _HomeState extends State<Home> {
       title:const Text('اصلاح معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
+        field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),
         field(amount,'مبلغ'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
@@ -220,8 +222,13 @@ class _HomeState extends State<Home> {
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
-          if(a==null||a<0||r==null||r<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ یا نرخ ارز معتبر نیست')));return;}
-          await Store.db.update('deals',{'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,'commission':double.tryParse(commission.text)??0,'repair':double.tryParse(repair.text)??0,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
+          final parsedDate=DateTime.tryParse(date.text.trim());
+          final fee=double.tryParse(commission.text),repairCost=double.tryParse(repair.text);
+          if(a==null||a<=0||r==null||r<=0||parsedDate==null||fee==null||fee<0||repairCost==null||repairCost<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تاریخ، مبلغ، نرخ، کمیشن یا ترمیم معتبر نیست. تاریخ را به شکل YYYY-MM-DD HH:mm بنویسید.')));
+            return;
+          }
+          await Store.db.update('deals',{'type':type,'amount':a,'currency':currency,'date':date.text.trim(),'rate':r,'person':person.text,'commission':fee,'repair':repairCost,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره اصلاحات'))
@@ -245,21 +252,22 @@ class _HomeState extends State<Home> {
     },child:const Text('ذخیره'))]));
   }
   Future<void> addDeal() async {
-    final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),notes=TextEditingController();
+    final amount=TextEditingController(),date=TextEditingController(text:intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())),rate=TextEditingController(text:'1'),person=TextEditingController(),commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),notes=TextEditingController();
     String type='خرید',currency='AFN'; int? carId=cars.isEmpty?null:cars.first['id'];
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(title:const Text('ثبت معامله'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
       if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
-      field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+      field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
       field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
       final value=double.tryParse(amount.text), exchangeRate=double.tryParse(rate.text);
       final fee=double.tryParse(commission.text), repairCost=double.tryParse(repair.text);
-      if(carId==null || value==null || value<=0 || exchangeRate==null || exchangeRate<=0 || fee==null || fee<0 || repairCost==null || repairCost<0){
+      final parsedDate=DateTime.tryParse(date.text.trim());
+      if(carId==null || value==null || value<=0 || exchangeRate==null || exchangeRate<=0 || parsedDate==null || fee==null || fee<0 || repairCost==null || repairCost<0){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موتر، مبلغ، نرخ ارز، کمیشن و مصرف ترمیم را درست وارد کنید.')));
         return;
       }
-      await Store.db.insert('deals',{'carId':carId,'type':type,'amount':value,'currency':currency,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':exchangeRate,'person':person.text.trim(),'commission':fee,'repair':repairCost,'notes':notes.text});
+      await Store.db.insert('deals',{'carId':carId,'type':type,'amount':value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':fee,'repair':repairCost,'notes':notes.text});
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))])));
   }
