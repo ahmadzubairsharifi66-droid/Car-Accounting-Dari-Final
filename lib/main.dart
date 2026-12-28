@@ -16,9 +16,9 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 5,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 6,
       onCreate: (d, v) async {
-        await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'USD', photo TEXT, notes TEXT)");
+        await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'USD', photo TEXT, notes TEXT, status TEXT NOT NULL DEFAULT 'inventory')");
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL DEFAULT 0, buyCommission REAL NOT NULL DEFAULT 0, sellCommission REAL NOT NULL DEFAULT 0, repair REAL, notes TEXT)');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
@@ -44,6 +44,10 @@ class Store {
           await d.execute('ALTER TABLE deals ADD COLUMN firstCarValue REAL');
           await d.execute('ALTER TABLE deals ADD COLUMN secondCarValue REAL');
           await d.execute('ALTER TABLE deals ADD COLUMN cashDifference REAL DEFAULT 0');
+         await d.execute("CREATE TABLE malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, firstCarId INTEGER NOT NULL, secondCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, firstValueAfn REAL NOT NULL, secondValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
+         await d.execute("CREATE TABLE malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
+         await d.execute("CREATE TABLE malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
+
         }
         if (oldVersion < 5) {
           await d.execute("ALTER TABLE cars ADD COLUMN buyCurrency TEXT NOT NULL DEFAULT 'USD'");
@@ -52,9 +56,33 @@ class Store {
           await d.execute("UPDATE deals SET buyCommission=COALESCE(commission,0) WHERE type='خرید'");
           await d.execute("UPDATE deals SET sellCommission=COALESCE(commission,0) WHERE type='فروش'");
         }
+        if (oldVersion < 6) {
+          await d.execute("ALTER TABLE cars ADD COLUMN status TEXT NOT NULL DEFAULT 'inventory'");
+         await d.execute("CREATE TABLE malcha_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT, firstCarId INTEGER NOT NULL, secondCarId INTEGER NOT NULL, tradeDate TEXT NOT NULL, firstValueAfn REAL NOT NULL, secondValueAfn REAL NOT NULL, cashNetAfn REAL NOT NULL DEFAULT 0, receivableAfn REAL NOT NULL DEFAULT 0, notes TEXT, status TEXT NOT NULL DEFAULT 'completed', createdAt TEXT NOT NULL)");
+         await d.execute("CREATE TABLE malcha_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, amountAfn REAL NOT NULL, paidAt TEXT NOT NULL, method TEXT NOT NULL, notes TEXT)");
+         await d.execute("CREATE TABLE malcha_expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, malchaId INTEGER NOT NULL, carId INTEGER, kind TEXT NOT NULL, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAfn REAL NOT NULL, paidBy TEXT, notes TEXT)");
+        }
       });
   }
   static Future<List<Map<String,dynamic>>> rows(String table) => db.query(table, orderBy:'id DESC');
+}
+
+
+/// Accounting arithmetic for a two-vehicle exchange. Values are AFN after
+/// conversion with the exchange rate saved on the individual transaction.
+class MalchaAccounting {
+  static double balanceDifference({required double outgoingValueAfn, required double incomingValueAfn, required double cashNetAfn, required double receivableAfn}) =>
+      (outgoingValueAfn - incomingValueAfn) - (cashNetAfn + receivableAfn);
+  static double disposalProfit({required double agreedOutgoingValueAfn, required double carryingCostAfn, required double directDisposalExpensesAfn}) =>
+      agreedOutgoingValueAfn - carryingCostAfn - directDisposalExpensesAfn;
+  static double receivedVehicleOpeningCost({required double agreedIncomingValueAfn, required double directReceivingExpensesAfn}) =>
+      agreedIncomingValueAfn + directReceivingExpensesAfn;
+  static void validate({required int outgoingCarId, required int incomingCarId, required double outgoingValueAfn, required double incomingValueAfn, required double cashNetAfn, required double receivableAfn, double toleranceAfn = 0.01}) {
+    if (outgoingCarId == incomingCarId) throw ArgumentError('یک موتر نمی‌تواند در هر دو طرف مالچه باشد.');
+    if (outgoingValueAfn <= 0 || incomingValueAfn <= 0) throw ArgumentError('ارزش توافقی هر دو موتر باید بیشتر از صفر باشد.');
+    final difference = balanceDifference(outgoingValueAfn: outgoingValueAfn, incomingValueAfn: incomingValueAfn, cashNetAfn: cashNetAfn, receivableAfn: receivableAfn);
+    if (difference.abs() > toleranceAfn) throw ArgumentError('تسویه مالچه توازن ندارد؛ اختلاف: ${difference.toStringAsFixed(2)} AFN');
+  }
 }
 
 class CarApp extends StatelessWidget {
