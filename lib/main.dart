@@ -252,10 +252,19 @@ class _HomeState extends State<Home> {
     final repair=TextEditingController(text:'${d['repair'] ?? 0}');
     final notes=TextEditingController(text:d['notes'] ?? '');
     String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN';
+    int? carId=d['carId'] as int?,secondCarId=d['secondCarId'] as int?;
+    final firstValue=TextEditingController(text:'${d['firstCarValue']??''}');
+    final secondValue=TextEditingController(text:'${d['secondCarValue']??''}');
+    final cashDifference=TextEditingController(text:'${d['cashDifference']??0}');
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('اصلاح معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
+        if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
+        if(type=='مالچه/تبدیلی' && cars.length>1) ...[
+          DropdownButtonFormField<int>(value:secondCarId,decoration:const InputDecoration(labelText:'موتر دوم'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>secondCarId=v)),
+          field(firstValue,'ارزش موتر اول به افغانی'),field(secondValue,'ارزش موتر دوم به افغانی'),field(cashDifference,'تفاوت نقدی؛ دریافتی مثبت، پرداختی منفی')
+        ],
         field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),
         field(amount,'مبلغ'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
@@ -267,11 +276,13 @@ class _HomeState extends State<Home> {
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
           final parsedDate=DateTime.tryParse(date.text.trim());
           final buyFee=double.tryParse(buyCommission.text),sellFee=double.tryParse(sellCommission.text),repairCost=double.tryParse(repair.text);
-          if(a==null||a<=0||r==null||r<=0||parsedDate==null||buyFee==null||buyFee<0||sellFee==null||sellFee<0||repairCost==null||repairCost<0){
+          final v1=double.tryParse(firstValue.text),v2=double.tryParse(secondValue.text),cash=double.tryParse(cashDifference.text);
+          final exchangeInvalid=type=='مالچه/تبدیلی' && (secondCarId==null || secondCarId==carId || v1==null || v1<=0 || v2==null || v2<=0 || cash==null);
+          if(carId==null||a==null||a<=0||r==null||r<=0||parsedDate==null||buyFee==null||buyFee<0||sellFee==null||sellFee<0||repairCost==null||repairCost<0||exchangeInvalid){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تاریخ، مبلغ، نرخ، کمیشن یا ترمیم معتبر نیست. تاریخ را به شکل YYYY-MM-DD HH:mm بنویسید.')));
             return;
           }
-          await Store.db.update('deals',{'type':type,'amount':a,'currency':currency,'date':date.text.trim(),'rate':r,'person':person.text,'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
+          await Store.db.update('deals',{'carId':carId,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0,'type':type,'amount':a,'currency':currency,'date':date.text.trim(),'rate':r,'person':person.text,'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره اصلاحات'))
