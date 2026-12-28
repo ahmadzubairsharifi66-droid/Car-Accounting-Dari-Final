@@ -146,12 +146,12 @@ class _HomeState extends State<Home> {
     final sellFees=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['sellCommission']??(d['type']=='فروش'?d['commission']:0),d['currency'],d['rate']));
     final repairs=carDeals.where((d)=>d['carId']==c['id']).fold<double>(0,(a,d)=>a+toAfn(d['repair'],d['currency'],d['rate']));
     final fees=buyFees+sellFees+repairs;
-        final exchangeOut=carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['carId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['firstCarValue']??0}')??0));
-    final exchangeIn=carDeals.where((d)=>d['type']=='مالچه/تبدیلی' && d['secondCarId']==c['id']).fold<double>(0,(a,d)=>a+(double.tryParse('${d['secondCarValue']??0}')??0));
+        final exchangeOut=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['firstCarValue']??0}')??0):(d['secondCarId']==c['id']?(double.tryParse('${d['secondCarValue']??0}')??0):0)));
+    final exchangeIn=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['secondCarValue']??0}')??0):(d['secondCarId']==c['id']?(double.tryParse('${d['firstCarValue']??0}')??0):0)));
     final cashReceived=carDeals.where((d)=>d['type']=='مالچه/تبدیلی').fold<double>(0,(a,d)=>a+(d['carId']==c['id']?(double.tryParse('${d['cashDifference']??0}')??0):(d['secondCarId']==c['id']?-(double.tryParse('${d['cashDifference']??0}')??0):0)));
     final baseCost=toAfn(c['buy'],c['buyCurrency']??'USD',c['buyRate']);
     final totalCost=baseCost+extraBuys+fees;
-    final estimatedProfit = sales + exchangeOut + cashReceived - totalCost - exchangeIn;
+    final estimatedProfit = sales + exchangeIn + cashReceived - totalCost;
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
@@ -219,7 +219,7 @@ class _HomeState extends State<Home> {
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
           final price=double.tryParse(buy.text), exchangeRate=double.tryParse(rate.text);
-          if(name.text.trim().isEmpty || price==null || price<=0 || exchangeRate==null || exchangeRate<=0){
+          if(name.text.trim().isEmpty || price==null || price<=0 || !['AFN','USD','PKR'].contains(buyCurrency.text.trim().toUpperCase()) || exchangeRate==null || exchangeRate<=0){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت خرید و نرخ ارز معتبر را وارد کنید.')));
             return;
           }
