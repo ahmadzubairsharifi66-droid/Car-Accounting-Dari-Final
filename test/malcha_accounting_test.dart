@@ -1,106 +1,57 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:car_accounting_dari/main.dart';
-
+import 'package:car_accounting_dari/accounting/malcha_accounting.dart';
 void main() {
-  group('MalchaAccounting', () {
-    test('balances equal-value exchange without cash', () {
-      expect(
-        MalchaAccounting.balanceDifference(
-          outgoingValueAfn: 200000,
-          incomingValueAfn: 200000,
-          cashNetAfn: 0,
-          receivableAfn: 0,
-        ),
-        0,
-      );
-      expect(
-        () => MalchaAccounting.validate(
-          outgoingCarId: 1,
-          incomingCarId: 2,
-          outgoingValueAfn: 200000,
-          incomingValueAfn: 200000,
-          cashNetAfn: 0,
-          receivableAfn: 0,
-        ),
-        returnsNormally,
-      );
+  group('MalchaSettlement', () {
+    test('balances with cash received', () {
+      const s = MalchaSettlement(outgoingValueAfn: 300000,
+        incomingValueAfn: 250000, cashReceivedAfn: 50000);
+      expect(s.imbalanceAfn, 0);
+      expect(() => s.validate(), returnsNormally);
     });
-
-    test('balances when cash is received by the outgoing-car side', () {
-      expect(
-        () => MalchaAccounting.validate(
-          outgoingCarId: 1,
-          incomingCarId: 2,
-          outgoingValueAfn: 200000,
-          incomingValueAfn: 180000,
-          cashNetAfn: 20000,
-          receivableAfn: 0,
-        ),
-        returnsNormally,
-      );
+    test('balances with cash paid', () {
+      const s = MalchaSettlement(outgoingValueAfn: 250000,
+        incomingValueAfn: 300000, cashPaidAfn: 50000);
+      expect(() => s.validate(), returnsNormally);
     });
-
-    test('balances when cash is paid by the outgoing-car side', () {
-      expect(
-        () => MalchaAccounting.validate(
-          outgoingCarId: 1,
-          incomingCarId: 2,
-          outgoingValueAfn: 180000,
-          incomingValueAfn: 200000,
-          cashNetAfn: -20000,
-          receivableAfn: 0,
-        ),
-        returnsNormally,
-      );
+    test('balances with receivable', () {
+      const s = MalchaSettlement(outgoingValueAfn: 300000,
+        incomingValueAfn: 250000, receivableAfn: 50000);
+      expect(() => s.validate(), returnsNormally);
     });
-
-    test('rejects an unbalanced exchange', () {
-      expect(
-        () => MalchaAccounting.validate(
-          outgoingCarId: 1,
-          incomingCarId: 2,
-          outgoingValueAfn: 200000,
-          incomingValueAfn: 180000,
-          cashNetAfn: 10000,
-          receivableAfn: 0,
-        ),
-        throwsArgumentError,
-      );
+    test('balances with payable', () {
+      const s = MalchaSettlement(outgoingValueAfn: 250000,
+        incomingValueAfn: 300000, payableAfn: 50000);
+      expect(() => s.validate(), returnsNormally);
     });
-
-    test('rejects using the same car on both sides', () {
-      expect(
-        () => MalchaAccounting.validate(
-          outgoingCarId: 7,
-          incomingCarId: 7,
-          outgoingValueAfn: 200000,
-          incomingValueAfn: 180000,
-          cashNetAfn: 20000,
-          receivableAfn: 0,
-        ),
-        throwsArgumentError,
-      );
+    test('rejects unbalanced settlement', () {
+      const s = MalchaSettlement(outgoingValueAfn: 300000,
+        incomingValueAfn: 250000, cashReceivedAfn: 40000);
+      expect(() => s.validate(), throwsArgumentError);
     });
-
-    test('calculates disposal result after direct disposal expenses', () {
-      expect(
-        MalchaAccounting.disposalProfit(
-          agreedOutgoingValueAfn: 200000,
-          carryingCostAfn: 170000,
-          directDisposalExpensesAfn: 5000,
-        ),
-        25000,
-      );
+    test('rejects both receivable and payable', () {
+      const s = MalchaSettlement(outgoingValueAfn: 300000,
+        incomingValueAfn: 250000, receivableAfn: 30000, payableAfn: 20000);
+      expect(() => s.validate(), throwsArgumentError);
     });
-
-    test('calculates incoming vehicle opening cost with direct expenses', () {
-      expect(
-        MalchaAccounting.receivedVehicleOpeningCost(
-          agreedIncomingValueAfn: 180000,
-          directReceivingExpensesAfn: 3000,
-        ),
-        183000,
-      );
+  });
+  group('currency and cost basis', () {
+    test('converts USD at transaction rate', () {
+      expect(MalchaAccounting.toAfn(amount: 2000, currency: 'USD',
+        afnPerUnit: 70), 140000);
+    });
+    test('AFN uses rate one', () {
+      expect(MalchaAccounting.toAfn(amount: 2000, currency: 'AFN',
+        afnPerUnit: 1), 2000);
+    });
+    test('calculates disposal profit', () {
+      expect(MalchaAccounting.disposalProfitAfn(
+        outgoingFairValueAfn: 300000, carryingCostAfn: 270000,
+        disposalExpensesAfn: 5000), 25000);
+    });
+    test('calculates incoming opening cost once', () {
+      expect(MalchaAccounting.incomingOpeningCostAfn(
+        incomingFairValueAfn: 250000,
+        directAcquisitionExpensesAfn: 3000), 253000);
     });
   });
 }
