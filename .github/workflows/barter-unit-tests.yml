@@ -13,3 +13,4 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter test test/barter_accounting_test.dart
+      - run: flutter test test/partner_accounting_test.dart
