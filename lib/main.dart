@@ -472,10 +472,17 @@ class _HomeState extends State<Home> {
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
             },where:'id=?',whereArgs:[d['id']]);
             final oldIncoming=d['incomingCarId'] as int?;
+            final oldAcquisition=await txn.query('car_acquisitions',where:'dealId=?',whereArgs:[d['id']],limit:1);
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
             if(oldIncoming!=null){
               final prior=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[oldIncoming],orderBy:'date DESC,id DESC',limit:1);
-              if(prior.isNotEmpty){final p=prior.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);}
+              if(prior.isNotEmpty){
+                final p=prior.first;
+                await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);
+              } else if(oldAcquisition.isNotEmpty) {
+                final p=oldAcquisition.first;
+                await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);
+              }
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
               await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
