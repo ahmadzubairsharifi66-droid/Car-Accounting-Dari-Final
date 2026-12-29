@@ -322,7 +322,15 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
-          await Store.db.update('deals',{
+          if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
+          }
+          final existingSettlements=await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[d['id']]);
+          if(existingSettlements.isNotEmpty){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این مالچه تسویه ثبت‌شده دارد؛ برای جلوگیری از تغییر مانده حساب، ابتدا سوابق تسویه را بررسی کنید')));return;
+          }
+          await Store.db.transaction((txn)async{
+            await txn.update('deals',{
             'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,
             'commission':co,'repair':re,'transport':tr,'transportFrom':transportFrom.text,
             'transportTo':transportTo.text,'transportProvider':transportProvider.text,
@@ -331,7 +339,19 @@ class _HomeState extends State<Home> {
             'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
             'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
-          },where:'id=?',whereArgs:[d['id']]);
+            },where:'id=?',whereArgs:[d['id']]);
+            if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
+              final difference=(a*r)-(ia*ir);
+              if(difference.abs()>0.009){
+                await txn.insert('barter_settlements',{
+                  'dealId':d['id'],'amountAFN':difference.abs(),
+                  'direction':difference>0?'دریافت':'پرداخت',
+                  'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                  'method':'نقدی','notes':'تصفیه نقدی هنگام اصلاح مالچه'
+                });
+              }
+            }
+          });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره اصلاحات'))
