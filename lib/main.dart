@@ -135,6 +135,13 @@ class _HomeState extends State<Home> {
         return;
       }
     }
+    if(table=='deals'){
+      final settlements=await Store.db.query('barter_settlements',columns:['id'],where:'dealId=?',whereArgs:[id],limit:1);
+      if(settlements.isNotEmpty){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این معامله تسویه مالی دارد؛ حذف مستقیم مجاز نیست تا سابقه پرداخت/دریافت و حساب طرف معامله از بین نرود.')));
+        return;
+      }
+    }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
         final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
@@ -577,7 +584,6 @@ class _HomeState extends State<Home> {
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
-        TextButton(onPressed:()async{Navigator.pop(ctx);await editPartner(partner);},child:const Text('اصلاح مجموع‌ها')),
         FilledButton(onPressed:()async{
           final cap=double.tryParse(capital.text),wd=double.tryParse(withdrawn.text),pf=double.tryParse(profit.text);
           if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
