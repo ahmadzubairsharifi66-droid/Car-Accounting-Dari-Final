@@ -15,7 +15,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 6,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 7,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '')''');
@@ -58,6 +58,9 @@ class Store {
             END
             WHERE direction = ''
           """);
+        }
+        if (oldVersion < 7) {
+          await d.execute('ALTER TABLE deals ADD COLUMN incomingCarId INTEGER');
         }
       });
   }
@@ -112,7 +115,7 @@ class _HomeState extends State<Home> {
     ));
     if(confirmed!=true)return;
     if(table=='cars'){
-      final linked=await Store.db.query('deals',columns:['id'],where:'carId=?',whereArgs:[id],limit:1);
+      final linked=await Store.db.query('deals',columns:['id'],where:'carId=? OR incomingCarId=?',whereArgs:[id,id],limit:1);
       if(linked.isNotEmpty){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این موتر معامله ثبت‌شده دارد؛ برای حفظ سابقه مالی، ابتدا معاملات وابسته را بررسی و حذف کنید.')));
         return;
@@ -302,6 +305,7 @@ class _HomeState extends State<Home> {
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز موتر واگذار‌شده'),
         if(type=='مالچه/تبدیلی') ...[
+          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (سابقه مستقل)'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
           field(incomingRate,'نرخ ارز موتر دریافتی'),
@@ -320,6 +324,9 @@ class _HomeState extends State<Home> {
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
           if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
+          }
+          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
@@ -386,6 +393,7 @@ class _HomeState extends State<Home> {
       barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
     int? carId=cars.isEmpty?null:cars.first['id'];
+    int? incomingCarId=cars.length>1?cars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('ثبت معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -426,6 +434,7 @@ class _HomeState extends State<Home> {
               'person':person.text,'commission':co,'repair':re,'transport':tr,
               'transportFrom':transportFrom.text,'transportTo':transportTo.text,
               'transportProvider':transportProvider.text,
+              'incomingCarId':type=='مالچه/تبدیلی'?incomingCarId:null,
               'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
               'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
               'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
