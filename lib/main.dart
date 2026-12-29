@@ -437,8 +437,8 @@ class _HomeState extends State<Home> {
       if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
       if(type=='مالچه/تبدیلی' && cars.length>1) ...[
         DropdownButtonFormField<int>(value:secondCarId,decoration:const InputDecoration(labelText:'موتر دوم در تبادله'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>secondCarId=v)),
-        field(firstValue,'ارزش موتر اول به افغانی'),
-        field(secondValue,'ارزش موتر دوم به افغانی'),
+        field(firstValue,'ارزش موتر اول ($currency)'),
+        field(secondValue,'ارزش موتر دوم ($currency)'),
         field(cashDifference,'تفاوت نقدی ($currency)؛ دریافتی مثبت، پرداختی منفی')
       ],
       field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
@@ -456,7 +456,7 @@ class _HomeState extends State<Home> {
       if(type=='مالچه/تبدیلی'){
         final outgoing= cars.firstWhere((x)=>x['id']==carId);
         final incoming= cars.firstWhere((x)=>x['id']==secondCarId);
-        if(outgoing['status']=='exchanged' || incoming['status']=='exchanged'){
+        if(outgoing['status']!='inventory' || incoming['status']!='inventory'){
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('یکی از موترها قبلاً از موجودی خارج شده است.')));
           return;
         }
@@ -464,6 +464,17 @@ class _HomeState extends State<Home> {
       await Store.db.transaction((txn)async{
         await txn.insert('deals',{'carId':carId,'type':type,'amount':type=='مالچه/تبدیلی'?0:value,'currency':currency,'date':date.text.trim(),'rate':exchangeRate,'person':person.text.trim(),'commission':type=='خرید'?buyFee:type=='فروش'?sellFee:0,'buyCommission':buyFee,'sellCommission':sellFee,'repair':repairCost,'notes':notes.text,'secondCarId':type=='مالچه/تبدیلی'?secondCarId:null,'firstCarValue':type=='مالچه/تبدیلی'?v1:null,'secondCarValue':type=='مالچه/تبدیلی'?v2:null,'cashDifference':type=='مالچه/تبدیلی'?cash:0});
         if(type=='مالچه/تبدیلی'){
+          final currentCars = await txn.query('cars', where:'id IN (?,?)', whereArgs:[carId, secondCarId]);
+          if (currentCars.length != 2 || currentCars.any((c) => c['status'] != 'inventory')) {
+            throw StateError('هر دو موتر باید هنوز در موجودی باشند؛ مالچه ثبت نشد.');
+          }
+          final existingLinks = await txn.rawQuery(
+            'SELECT id FROM malcha_transactions WHERE status=? AND (outgoingCarId IN (?,?) OR incomingCarId IN (?,?)) LIMIT 1',
+            ['completed', carId, secondCarId, carId, secondCarId],
+          );
+          if (existingLinks.isNotEmpty) {
+            throw StateError('یکی از موترها قبلاً در مالچه ثبت‌شده حضور دارد؛ ابتدا تاریخچه آن بررسی شود.');
+          }
           final outgoingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);
           final incomingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);
           final cashNetAfn=malcha_rules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
