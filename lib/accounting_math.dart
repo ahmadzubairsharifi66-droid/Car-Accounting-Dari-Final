@@ -22,7 +22,7 @@ double calculateRealizedCarProfit({
         (carAcquisitions[acquisitionIndex]['date'] ?? '').toString().compareTo((deal['date'] ?? '').toString()) <= 0 &&
         ((carAcquisitions[acquisitionIndex]['date'] ?? '').toString() != '${deal['date'] ?? ''}' ||
             carAcquisitions[acquisitionIndex]['dealId'] == null ||
-            ((carAcquisitions[acquisitionIndex]['dealId'] as int) <= ((deal['id'] as int?) ?? 0)))) {
+            ((carAcquisitions[acquisitionIndex]['dealId'] as int) < ((deal['id'] as int?) ?? 0)))) {
       activeAcquisition = carAcquisitions[acquisitionIndex++];
     }
     final type = (deal['type'] ?? '').toString();
