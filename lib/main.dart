@@ -143,12 +143,15 @@ class _HomeState extends State<Home> {
   }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
+    final history = await Store.db.query('deals',where:'carId=? OR incomingCarId=?',whereArgs:[c['id'],c['id']],orderBy:'date DESC');
     if (!mounted) return;
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(c['name'] ?? 'موتر'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
         if(c['photo'] != null && File(c['photo']).existsSync()) Image.file(File(c['photo']),height:150,fit:BoxFit.cover),
         Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nسود/زیان تحقق‌یافته (افغانی): ${carRealizedProfit(c).toStringAsFixed(2)}\\nیادداشت: ${c['notes']}'),
+        const SizedBox(height:12),const Text('تاریخچه معاملات و مالچه',style:TextStyle(fontWeight:FontWeight.bold)),
+        ...history.map((d){final outgoing=d['carId']==c['id'];return ListTile(dense:true,leading:Icon(d['type']=='مالچه/تبدیلی'?Icons.swap_horiz:Icons.receipt_long),title:Text('${d['type']} | ${outgoing?'موتر واگذار‌شده':'موتر دریافتی'}'),subtitle:Text('${d['date']} | مبلغ: ${outgoing?d['amount']:d['barterIncomingAmount']} ${outgoing?d['currency']:d['barterIncomingCurrency'] ?? 'AFN'}'),onTap:()=>showDeal(d));}),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
         ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text((d['kind'] ?? 'سند').toString()),subtitle:Text((d['createdAt'] ?? '').toString()),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
         OutlinedButton.icon(onPressed:()async{
