@@ -468,13 +468,6 @@ class _HomeState extends State<Home> {
           if (currentCars.length != 2 || currentCars.any((c) => c['status'] != 'inventory')) {
             throw StateError('هر دو موتر باید هنوز در موجودی باشند؛ مالچه ثبت نشد.');
           }
-          final existingLinks = await txn.rawQuery(
-            'SELECT id FROM malcha_transactions WHERE status=? AND (outgoingCarId IN (?,?) OR incomingCarId IN (?,?)) LIMIT 1',
-            ['completed', carId, secondCarId, carId, secondCarId],
-          );
-          if (existingLinks.isNotEmpty) {
-            throw StateError('یکی از موترها قبلاً در مالچه ثبت‌شده حضور دارد؛ ابتدا تاریخچه آن بررسی شود.');
-          }
           final outgoingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v1!,currency:currency,afnPerUnit:exchangeRate);
           final incomingAfn=malcha_rules.MalchaAccounting.toAfn(amount:v2!,currency:currency,afnPerUnit:exchangeRate);
           final cashNetAfn=malcha_rules.MalchaAccounting.toAfn(amount:cash!.abs(),currency:currency,afnPerUnit:exchangeRate)*(cash>=0?1:-1);
