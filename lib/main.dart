@@ -17,7 +17,7 @@ class Store {
     final dir = await getDatabasesPath();
     db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 10,
       onCreate: (d, v) async {
-        await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)');
+        await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)");
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute("CREATE TABLE partner_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
@@ -195,7 +195,7 @@ class _HomeState extends State<Home> {
       title:Text(c['name'] ?? 'موتر'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
         if(c['photo'] != null && File(c['photo']).existsSync()) Image.file(File(c['photo']),height:150,fit:BoxFit.cover),
-        Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nسود/زیان تحقق‌یافته (افغانی): ${carRealizedProfit(c).toStringAsFixed(2)}\\nیادداشت: ${c['notes']}'),
+        Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']} ${c['buyCurrency'] ?? 'AFN'}\nتاریخ خرید: ${c['buyDate']}\nنرخ تبدیل به افغانی: ${c['buyRate']}\nسود/زیان تحقق‌یافته (افغانی): ${carRealizedProfit(c).toStringAsFixed(2)}\nیادداشت: ${c['notes']}'),
         const SizedBox(height:12),const Text('تاریخچه معاملات و مالچه',style:TextStyle(fontWeight:FontWeight.bold)),
         ...history.map((d){final outgoing=d['carId']==c['id'];return ListTile(dense:true,leading:Icon(d['type']=='مالچه/تبدیلی'?Icons.swap_horiz:Icons.receipt_long),title:Text('${d['type']} | ${outgoing?'موتر واگذار‌شده':'موتر دریافتی'}'),subtitle:Text('${d['date']} | مبلغ: ${outgoing?d['amount']:d['barterIncomingAmount']} ${outgoing?d['currency']:d['barterIncomingCurrency'] ?? 'AFN'}'),onTap:()=>showDeal(d));}),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
