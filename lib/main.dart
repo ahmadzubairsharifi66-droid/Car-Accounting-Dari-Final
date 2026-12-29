@@ -121,6 +121,16 @@ class _HomeState extends State<Home> {
     });
     await refresh();
   }
+  double carRealizedProfit(Map<String,dynamic> car) {
+    final linked=deals.where((d)=>d['carId']==car['id']).toList();
+    final sales=linked.where((d)=>d['type']=='فروش').fold<double>(0,(sum,d)=>sum+(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1));
+    final expenses=linked.fold<double>(0,(sum,d)=>sum+
+      (double.tryParse('${d['commission']}')??0)*(double.tryParse('${d['rate']}')??1)+
+      (double.tryParse('${d['repair']}')??0)*(double.tryParse('${d['rate']}')??1)+
+      (double.tryParse('${d['transport']}')??0)*(double.tryParse('${d['rate']}')??1));
+    final purchase=(double.tryParse('${car['buy']}')??0)*(double.tryParse('${car['buyRate']}')??1);
+    return sales>0?sales-purchase-expenses:0;
+  }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
     if (!mounted) return;
@@ -128,7 +138,7 @@ class _HomeState extends State<Home> {
       title:Text(c['name'] ?? 'موتر'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
         if(c['photo'] != null && File(c['photo']).existsSync()) Image.file(File(c['photo']),height:150,fit:BoxFit.cover),
-        Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nیادداشت: ${c['notes']}'),
+        Text('پلیت: ${c['plate']}\nقیمت خرید: ${c['buy']}\nتاریخ خرید: ${c['buyDate']}\nنرخ ارز: ${c['buyRate']}\nسود/زیان تحقق‌یافته (افغانی): ${carRealizedProfit(c).toStringAsFixed(2)}\\nیادداشت: ${c['notes']}'),
         const SizedBox(height:12),const Text('اسناد موتر',style:TextStyle(fontWeight:FontWeight.bold)),
         ...docs.map((d)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text((d['kind'] ?? 'سند').toString()),subtitle:Text((d['createdAt'] ?? '').toString()),onTap:(){final path=d['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
         OutlinedButton.icon(onPressed:()async{
