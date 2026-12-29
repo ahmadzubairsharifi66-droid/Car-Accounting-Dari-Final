@@ -145,7 +145,10 @@ class _HomeState extends State<Home> {
     final originalCost=(double.tryParse('${car['buy']}')??0)*(double.tryParse('${car['buyRate']}')??1);
     final barterAcquisitionCost=incomingBarters.fold<double>(0,(sum,d)=>sum+
       (double.tryParse('${d['barterIncomingAmount']}')??0)*(double.tryParse('${d['barterIncomingRate']}')??1));
-    final totalCost=originalCost+barterAcquisitionCost;
+    // The car record's buy/buyRate is already its acquisition cost.
+    // Use the barter value only as a fallback when the car was registered
+    // without a purchase cost; otherwise adding both would double-count it.
+    final totalCost=originalCost>0?originalCost:barterAcquisitionCost;
     return disposals>0?disposals-totalCost-expenses:0;
   }
   Future<void> showCar(Map<String,dynamic> c) async {
