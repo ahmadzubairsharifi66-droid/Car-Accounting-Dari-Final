@@ -154,8 +154,8 @@ class _HomeState extends State<Home> {
         'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
         'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
         'سوابق تسویه: ${settlements.length} مورد\\n'
-        settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()+
-        'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
+        +settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()
+        +'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
         'مقصد انتقال: ${d['transportTo'] ?? '-'}\n'
@@ -164,7 +164,8 @@ class _HomeState extends State<Home> {
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
         if(d['type']=='مالچه/تبدیلی' && remaining>0.009)
           FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await recordBarterSettlement(d,remaining);},icon:const Icon(Icons.payments),label:const Text('ثبت پرداخت/دریافت')),
-        FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
+        if(settlements.isEmpty || d['type']!='مالچه/تبدیلی')
+          FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
       ]));
   }
   Future<void> recordBarterSettlement(Map<String,dynamic> deal,double remaining) async {
