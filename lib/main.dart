@@ -132,14 +132,21 @@ class _HomeState extends State<Home> {
     await refresh();
   }
   double carRealizedProfit(Map<String,dynamic> car) {
-    final linked=deals.where((d)=>d['carId']==car['id']).toList();
-    final sales=linked.where((d)=>d['type']=='فروش').fold<double>(0,(sum,d)=>sum+(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1));
-    final expenses=linked.fold<double>(0,(sum,d)=>sum+
+    final carDeals=deals.where((d)=>d['carId']==car['id']).toList();
+    final incomingBarters=deals.where((d)=>d['type']=='مالچه/تبدیلی' && d['incomingCarId']==car['id']).toList();
+    // A barter disposes of the outgoing vehicle at its agreed value and
+    // establishes the incoming vehicle's cost basis at its agreed value.
+    final disposals=carDeals.where((d)=>d['type']=='فروش' || d['type']=='مالچه/تبدیلی')
+      .fold<double>(0,(sum,d)=>sum+(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1));
+    final expenses=carDeals.fold<double>(0,(sum,d)=>sum+
       (double.tryParse('${d['commission']}')??0)*(double.tryParse('${d['rate']}')??1)+
       (double.tryParse('${d['repair']}')??0)*(double.tryParse('${d['rate']}')??1)+
       (double.tryParse('${d['transport']}')??0)*(double.tryParse('${d['rate']}')??1));
-    final purchase=(double.tryParse('${car['buy']}')??0)*(double.tryParse('${car['buyRate']}')??1);
-    return sales>0?sales-purchase-expenses:0;
+    final originalCost=(double.tryParse('${car['buy']}')??0)*(double.tryParse('${car['buyRate']}')??1);
+    final barterAcquisitionCost=incomingBarters.fold<double>(0,(sum,d)=>sum+
+      (double.tryParse('${d['barterIncomingAmount']}')??0)*(double.tryParse('${d['barterIncomingRate']}')??1));
+    final totalCost=originalCost+barterAcquisitionCost;
+    return disposals>0?disposals-totalCost-expenses:0;
   }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
