@@ -166,10 +166,10 @@ class _HomeState extends State<Home> {
         'طرف پرداخت/دریافت تفاوت: ${d['barterCounterparty'] ?? '-'}\n'
         'تاریخ وعده پرداخت: ${d['barterDueDate'] ?? '-'}\n'
         'تاریخ: ${d['date']}\nطرف معامله: ${d['person']}\n'
-        'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
-        'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
-        'سوابق تسویه: ${settlements.length} مورد\\n'
-        +settlements.map((x)=>'  • ${x['date']} | ${x['direction'] == 'دریافت' ? 'دریافت' : x['direction'] == 'پرداخت' ? 'پرداخت' : 'جهت نامشخص'} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()
+        'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\n'
+        'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\n'
+        'سوابق تسویه: ${settlements.length} مورد\n'
+        +settlements.map((x)=>'  • ${x['date']} | ${x['direction'] == 'دریافت' ? 'دریافت' : x['direction'] == 'پرداخت' ? 'پرداخت' : 'جهت نامشخص'} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\n').join()
         +'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
@@ -305,7 +305,10 @@ class _HomeState extends State<Home> {
         if(type=='مالچه/تبدیلی') ...[
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
-          field(incomingRate,'نرخ ارز موتر دریافتی')
+          field(incomingRate,'نرخ ارز موتر دریافتی'),
+          DropdownButtonFormField<String>(value:settlementStatus,decoration:const InputDecoration(labelText:'وضعیت تفاوت مالچه'),items:['نقدی','باقی‌مانده'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>settlementStatus=v!)),
+          field(barterCounterparty,'طرف حساب تفاوت مالچه'),
+          field(barterDueDate,'تاریخ وعده پرداخت (اختیاری)')
         ],
         field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال از ولایت دیگر'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
@@ -328,7 +331,11 @@ class _HomeState extends State<Home> {
             'transportFrom':transportFrom.text,'transportTo':transportTo.text,
             'transportProvider':transportProvider.text,
             'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
-            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,'notes':notes.text
+            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
+            'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
+            'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
+            'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'',
+            'notes':notes.text
           });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
