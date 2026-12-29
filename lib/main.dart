@@ -347,6 +347,10 @@ class _HomeState extends State<Home> {
     },child:const Text('ذخیره'))]));
   }
   Future<void> addDeal() async {
+    if(cars.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا موتر را ثبت کنید؛ هر معامله باید به یک موتر مشخص وصل باشد')));
+      return;
+    }
     final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),
       commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),
       transport=TextEditingController(text:'0'),transportFrom=TextEditingController(),
@@ -359,7 +363,7 @@ class _HomeState extends State<Home> {
       title:const Text('ثبت معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
-        if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر ثبت‌شده'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
+        DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر ثبت‌شده'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
         field(amount,'ارزش موتر واگذار‌شده'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز موتر واگذار‌شده'),
