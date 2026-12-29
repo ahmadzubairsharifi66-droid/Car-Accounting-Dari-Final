@@ -111,6 +111,13 @@ class _HomeState extends State<Home> {
       ],
     ));
     if(confirmed!=true)return;
+    if(table=='cars'){
+      final linked=await Store.db.query('deals',columns:['id'],where:'carId=?',whereArgs:[id],limit:1);
+      if(linked.isNotEmpty){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این موتر معامله ثبت‌شده دارد؛ برای حفظ سابقه مالی، ابتدا معاملات وابسته را بررسی و حذف کنید.')));
+        return;
+      }
+    }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
