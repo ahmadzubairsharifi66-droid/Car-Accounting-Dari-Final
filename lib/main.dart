@@ -15,7 +15,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 2,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 3,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT)');
@@ -25,6 +25,15 @@ class Store {
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
+        }
+        if (oldVersion < 3) {
+          await d.execute('ALTER TABLE deals ADD COLUMN transport REAL NOT NULL DEFAULT 0');
+          await d.execute("ALTER TABLE deals ADD COLUMN transportFrom TEXT NOT NULL DEFAULT ''");
+          await d.execute("ALTER TABLE deals ADD COLUMN transportTo TEXT NOT NULL DEFAULT ''");
+          await d.execute("ALTER TABLE deals ADD COLUMN transportProvider TEXT NOT NULL DEFAULT ''");
+          await d.execute('ALTER TABLE deals ADD COLUMN barterIncomingAmount REAL NOT NULL DEFAULT 0');
+          await d.execute("ALTER TABLE deals ADD COLUMN barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN'");
+          await d.execute('ALTER TABLE deals ADD COLUMN barterIncomingRate REAL NOT NULL DEFAULT 1');
         }
       });
   }
@@ -102,7 +111,17 @@ class _HomeState extends State<Home> {
   Future<void> showDeal(Map<String,dynamic> d) async {
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
-      content:Text('مبلغ: ${d['amount']} ${d['currency']}\\nتاریخ: ${d['date']}\\nنرخ: ${d['rate']}\\nطرف معامله: ${d['person']}\\nکمیشن: ${d['commission']}\\nترمیم: ${d['repair']}\\nیادداشت: ${d['notes']}'),
+      content:SingleChildScrollView(child:Text(
+        'مبلغ موتر واگذار‌شده: ${d['amount']} ${d['currency']}\n'
+        'ارزش موتر دریافتی در مالچه: ${d['barterIncomingAmount'] ?? 0} ${d['barterIncomingCurrency'] ?? 'AFN'}\n'
+        'نرخ موتر واگذار‌شده: ${d['rate']}\n'
+        'نرخ موتر دریافتی: ${d['barterIncomingRate'] ?? 1}\n'
+        'تاریخ: ${d['date']}\nطرف معامله: ${d['person']}\n'
+        'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
+        'مصارف انتقال: ${d['transport'] ?? 0}\n'
+        'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
+        'مقصد انتقال: ${d['transportTo'] ?? '-'}\n'
+        'انتقال‌دهنده: ${d['transportProvider'] ?? '-'}\nیادداشت: ${d['notes']}')),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
         FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
@@ -114,22 +133,47 @@ class _HomeState extends State<Home> {
     final person=TextEditingController(text:d['person'] ?? '');
     final commission=TextEditingController(text:'${d['commission'] ?? 0}');
     final repair=TextEditingController(text:'${d['repair'] ?? 0}');
+    final transport=TextEditingController(text:'${d['transport'] ?? 0}');
+    final transportFrom=TextEditingController(text:d['transportFrom'] ?? '');
+    final transportTo=TextEditingController(text:d['transportTo'] ?? '');
+    final transportProvider=TextEditingController(text:d['transportProvider'] ?? '');
+    final incomingAmount=TextEditingController(text:'${d['barterIncomingAmount'] ?? 0}');
+    final incomingRate=TextEditingController(text:'${d['barterIncomingRate'] ?? 1}');
     final notes=TextEditingController(text:d['notes'] ?? '');
-    String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN';
+    String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN',incomingCurrency=d['barterIncomingCurrency'] ?? 'AFN';
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('اصلاح معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
-        field(amount,'مبلغ'),
-        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
-        field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
+        field(amount,'ارزش موتر واگذار‌شده'),
+        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+        field(rate,'نرخ ارز موتر واگذار‌شده'),
+        if(type=='مالچه/تبدیلی') ...[
+          field(incomingAmount,'ارزش موتر دریافتی'),
+          DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
+          field(incomingRate,'نرخ ارز موتر دریافتی')
+        ],
+        field(person,'طرف معامله'),field(commission,'کمیشن خرید/فروش'),field(repair,'مصارف ترمیم'),
+        field(transport,'مصارف انتقال'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
-          if(a==null||a<0||r==null||r<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ یا نرخ ارز معتبر نیست')));return;}
-          await Store.db.update('deals',{'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,'commission':double.tryParse(commission.text)??0,'repair':double.tryParse(repair.text)??0,'notes':notes.text},where:'id=?',whereArgs:[d['id']]);
+          final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
+          final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
+          if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
+          }
+          if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
+          await Store.db.update('deals',{
+            'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,
+            'commission':co,'repair':re,'transport':tr,'transportFrom':transportFrom.text,
+            'transportTo':transportTo.text,'transportProvider':transportProvider.text,
+            'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
+            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,'notes':notes.text
+          },where:'id=?',whereArgs:[d['id']]);
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
         },child:const Text('ذخیره اصلاحات'))
@@ -145,14 +189,53 @@ class _HomeState extends State<Home> {
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('cars',{'name':name.text,'plate':plate.text,'buy':double.tryParse(buy.text)??0,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),'buyRate':double.tryParse(rate.text)??1,'photo':photo,'notes':notes.text});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
   }
   Future<void> addDeal() async {
-    final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),notes=TextEditingController();
-    String type='خرید',currency='AFN'; int? carId=cars.isEmpty?null:cars.first['id'];
-    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(title:const Text('ثبت معامله'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
-      if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
-      field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
-      field(rate,'نرخ ارز همین معامله'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),field(notes,'یادداشت')
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('deals',{'carId':carId,'type':type,'amount':double.tryParse(amount.text)??0,'currency':currency,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':double.tryParse(rate.text)??1,'person':person.text,'commission':double.tryParse(commission.text)??0,'repair':double.tryParse(repair.text)??0,'notes':notes.text});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))])));
+    final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),
+      commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),
+      transport=TextEditingController(text:'0'),transportFrom=TextEditingController(),
+      transportTo=TextEditingController(),transportProvider=TextEditingController(),
+      incomingAmount=TextEditingController(text:'0'),incomingRate=TextEditingController(text:'1'),notes=TextEditingController();
+    String type='خرید',currency='AFN',incomingCurrency='AFN';
+    int? carId=cars.isEmpty?null:cars.first['id'];
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
+      title:const Text('ثبت معامله'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
+        if(cars.isNotEmpty) DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر ثبت‌شده'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set(()=>carId=v)),
+        field(amount,'ارزش موتر واگذار‌شده'),
+        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+        field(rate,'نرخ ارز موتر واگذار‌شده'),
+        if(type=='مالچه/تبدیلی') ...[
+          field(incomingAmount,'ارزش موتر دریافتی'),
+          DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
+          field(incomingRate,'نرخ ارز موتر دریافتی')
+        ],
+        field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),
+        field(transport,'مصارف انتقال از ولایت دیگر'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
+          final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
+          final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
+          if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
+          }
+          if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
+          await Store.db.insert('deals',{
+            'carId':carId,'type':type,'amount':a,'currency':currency,
+            'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':r,
+            'person':person.text,'commission':co,'repair':re,'transport':tr,
+            'transportFrom':transportFrom.text,'transportTo':transportTo.text,
+            'transportProvider':transportProvider.text,
+            'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
+            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,'notes':notes.text
+          });
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره معامله'))
+      ])));
   }
   Future<void> addPartner() async {
     final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
