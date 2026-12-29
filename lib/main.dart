@@ -154,7 +154,7 @@ class _HomeState extends State<Home> {
         'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
         'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
         'سوابق تسویه: ${settlements.length} مورد\\n'
-        ...settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join(),
+        settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()+
         'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
