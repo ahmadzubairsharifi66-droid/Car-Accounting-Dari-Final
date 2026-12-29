@@ -335,9 +335,6 @@ class _HomeState extends State<Home> {
           if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
-          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
-          }
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
