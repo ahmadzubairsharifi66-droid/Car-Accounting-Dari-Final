@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'accounting_math.dart';
+import 'partner_accounting.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:image_picker/image_picker.dart';
@@ -556,16 +557,17 @@ class _HomeState extends State<Home> {
   Future<void> showPartnerLedger(Map<String,dynamic> partner) async {
     final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'id DESC');
     if(!mounted)return;
-    final totalCapital=entries.where((e)=>e['kind']=='سرمایه'||e['kind']=='افزایش سرمایه').fold<double>(0,(v,e)=>v+(double.tryParse('${e['amount']}')??0))
-      -entries.where((e)=>e['kind']=='کاهش سرمایه').fold<double>(0,(v,e)=>v+(double.tryParse('${e['amount']}')??0));
-    final totalWithdrawn=entries.where((e)=>e['kind']=='برداشت').fold<double>(0,(v,e)=>v+(double.tryParse('${e['amount']}')??0))
-      -entries.where((e)=>e['kind']=='برگشت برداشت').fold<double>(0,(v,e)=>v+(double.tryParse('${e['amount']}')??0));
+    final summary=calculatePartnerAccountSummary(
+      ledgerEntries:entries,
+      profitAdjustment:double.tryParse('${partner['profit']}')??0,
+    );
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text('گردش حساب ${partner['name']}'),
       content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('مجموع سرمایه ثبت‌شده: ${totalCapital.toStringAsFixed(2)} افغانی'),
-        Text('مجموع برداشت ثبت‌شده: ${totalWithdrawn.toStringAsFixed(2)} افغانی'),
-        Text('مفاد/تعدیلات دستی فعلی: ${partner['profit']}'),
+        Text('مجموع سرمایه ثبت‌شده: ${summary.capital.toStringAsFixed(2)} افغانی'),
+        Text('مجموع برداشت ثبت‌شده: ${summary.withdrawals.toStringAsFixed(2)} افغانی'),
+        Text('مفاد/تعدیلات دستی فعلی: ${summary.profit.toStringAsFixed(2)} افغانی'),
+        Text(summary.amountOwed>0?'بدهکاری شریک به حساب: ${summary.amountOwed.toStringAsFixed(2)} افغانی':'مانده حساب شریک: ${summary.amountAvailable.toStringAsFixed(2)} افغانی'),
         const Divider(),
         if(entries.isEmpty) const Text('هنوز گردش حساب ثبت نشده است.'),
         ...entries.map((e)=>ListTile(dense:true,title:Text('${e['kind']} | ${e['amount']} افغانی'),subtitle:Text('${e['date']}\n${e['notes']}'))),
