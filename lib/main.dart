@@ -419,8 +419,8 @@ class _HomeState extends State<Home> {
               if(prior.isNotEmpty){final p=prior.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);}
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
-              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
-              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now())},where:'id=?',whereArgs:[incomingCarId]);
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
+              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':dealDate.text.trim()},where:'id=?',whereArgs:[incomingCarId]);
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
@@ -525,8 +525,8 @@ class _HomeState extends State<Home> {
               'notes':notes.text
             });
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
-              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
-              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now())},where:'id=?',whereArgs:[incomingCarId]);
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
+              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':dealDate.text.trim()},where:'id=?',whereArgs:[incomingCarId]);
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
