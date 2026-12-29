@@ -186,7 +186,10 @@ class _HomeState extends State<Home> {
     var realized=0.0;
     for(final deal in carDeals){
       while(acquisitionIndex<carAcquisitions.length &&
-          (carAcquisitions[acquisitionIndex]['date'] ?? '').toString().compareTo((deal['date'] ?? '').toString())<=0){
+          (carAcquisitions[acquisitionIndex]['date'] ?? '').toString().compareTo((deal['date'] ?? '').toString())<=0 &&
+          ((carAcquisitions[acquisitionIndex]['date'] ?? '').toString()!='${deal['date'] ?? ''}' ||
+           carAcquisitions[acquisitionIndex]['dealId']==null ||
+           (carAcquisitions[acquisitionIndex]['dealId'] as int)<=(deal['id'] as int))){
         activeAcquisition=carAcquisitions[acquisitionIndex++];
       }
       final type=(deal['type'] ?? '').toString();
