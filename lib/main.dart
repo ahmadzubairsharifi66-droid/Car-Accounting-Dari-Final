@@ -101,14 +101,24 @@ class _HomeState extends State<Home> {
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
   Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
   Future<void> delete(String table,int id) async {
-    if(table=='deals'){
-      await Store.db.transaction((txn) async {
+    final label=table=='cars'?'موتر':table=='deals'?'معامله':'شریک';
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('تأیید حذف'),
+      content:Text('آیا مطمئن هستید که این $label حذف شود؟ این کار قابل برگشت نیست.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف')),
+      ],
+    ));
+    if(confirmed!=true)return;
+    await Store.db.transaction((txn) async {
+      if(table=='deals'){
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
-        await txn.delete('deals',where:'id=?',whereArgs:[id]);
-      });
-    } else {
-      await Store.db.delete(table,where:'id=?',whereArgs:[id]);
-    }
+      } else if(table=='cars'){
+        await txn.delete('documents',where:'carId=?',whereArgs:[id]);
+      }
+      await txn.delete(table,where:'id=?',whereArgs:[id]);
+    });
     await refresh();
   }
   Future<void> showCar(Map<String,dynamic> c) async {
