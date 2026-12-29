@@ -85,7 +85,17 @@ class _HomeState extends State<Home> {
   Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
   Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
-  Future<void> delete(String table,int id) async { await Store.db.delete(table,where:'id=?',whereArgs:[id]); await refresh(); }
+  Future<void> delete(String table,int id) async {
+    if(table=='deals'){
+      await Store.db.transaction((txn) async {
+        await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
+        await txn.delete('deals',where:'id=?',whereArgs:[id]);
+      });
+    } else {
+      await Store.db.delete(table,where:'id=?',whereArgs:[id]);
+    }
+    await refresh();
+  }
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
     if (!mounted) return;
@@ -144,6 +154,7 @@ class _HomeState extends State<Home> {
         'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
         'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
         'سوابق تسویه: ${settlements.length} مورد\\n'
+        ...settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join(),
         'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
