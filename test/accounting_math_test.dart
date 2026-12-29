@@ -42,7 +42,7 @@ void main() {
 
     test('counts same-day barter profit and applies the received car cost to a later sale', () {
       final profit = calculateRealizedCarProfit(
-        car: {'id': 4, 'buy': 700, 'buyRate': 1},
+        car: {'id': 4, 'buy': 800, 'buyRate': 1},
         deals: [
           {'id': 20, 'carId': 4, 'type': 'مالچه/تبدیلی', 'date': '2026-12-20', 'amount': 800, 'rate': 1},
           {'id': 21, 'carId': 4, 'type': 'فروش', 'date': '2026-12-20', 'amount': 900, 'rate': 1},
