@@ -379,18 +379,35 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
-          await Store.db.insert('deals',{
-            'carId':carId,'type':type,'amount':a,'currency':currency,
-            'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':r,
-            'person':person.text,'commission':co,'repair':re,'transport':tr,
-            'transportFrom':transportFrom.text,'transportTo':transportTo.text,
-            'transportProvider':transportProvider.text,
-            'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
-            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
-            'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
-            'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
-            'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'',
-            'notes':notes.text
+          if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
+          }
+          final dealId=await Store.db.transaction<int>((txn)async{
+            final id=await txn.insert('deals',{
+              'carId':carId,'type':type,'amount':a,'currency':currency,
+              'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'rate':r,
+              'person':person.text,'commission':co,'repair':re,'transport':tr,
+              'transportFrom':transportFrom.text,'transportTo':transportTo.text,
+              'transportProvider':transportProvider.text,
+              'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
+              'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
+              'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
+              'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text.trim():'',
+              'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
+              'notes':notes.text
+            });
+            if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
+              final difference=(a*r)-(ia*ir);
+              if(difference.abs()>0.009){
+                await txn.insert('barter_settlements',{
+                  'dealId':id,'amountAFN':difference.abs(),
+                  'direction':difference>0?'دریافت':'پرداخت',
+                  'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                  'method':'نقدی','notes':'تصفیه نقدی هنگام ثبت مالچه'
+                });
+              }
+            }
+            return id;
           });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
