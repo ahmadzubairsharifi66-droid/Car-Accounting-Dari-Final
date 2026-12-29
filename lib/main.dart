@@ -480,6 +480,9 @@ class _HomeState extends State<Home> {
               'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
               'notes':notes.text
             });
+            if(type=='مالچه/تبدیلی' && incomingCarId!=null){
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
+            }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
               if(difference.abs()>0.009){
