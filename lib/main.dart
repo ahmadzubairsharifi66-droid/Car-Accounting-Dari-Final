@@ -15,11 +15,13 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 7,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 8,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
+        await d.execute("CREATE TABLE partner_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+        await d.execute("CREATE TABLE car_acquisitions(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
         await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, direction TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
       },
@@ -62,6 +64,13 @@ class Store {
         if (oldVersion < 7) {
           await d.execute('ALTER TABLE deals ADD COLUMN incomingCarId INTEGER');
         }
+        if (oldVersion < 8) {
+          await d.execute("CREATE TABLE partner_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+          await d.execute("CREATE TABLE car_acquisitions(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+          await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'سرمایه',capital,datetime('now'),'انتقال از حساب قبلی' FROM partners WHERE COALESCE(capital,0)>0");
+          await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'برداشت',withdrawn,datetime('now'),'انتقال از حساب قبلی' FROM partners WHERE COALESCE(withdrawn,0)>0");
+          await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'تعدیل مفاد',profit,datetime('now'),'انتقال مفاد قبلی؛ مبلغ دستی و غیرتوزیع‌شده' FROM partners WHERE COALESCE(profit,0)<>0");
+        }
       });
   }
   static Future<List<Map<String,dynamic>>> rows(String table) => db.query(table, orderBy:'id DESC');
@@ -77,9 +86,9 @@ class CarApp extends StatelessWidget {
 
 class Home extends StatefulWidget { const Home({super.key}); @override State<Home> createState()=>_HomeState(); }
 class _HomeState extends State<Home> {
-  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[];
+  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[], partnerEntries=[];
   @override void initState(){super.initState(); refresh();}
-  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); if(mounted)setState((){}); }
+  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); if(mounted)setState((){}); }
   @override Widget build(BuildContext context){
     final pages=[dashboard(),carPage(),dealPage(),partnerPage()];
     return Scaffold(appBar:AppBar(title:const Text('حسابداری موترفروشی'),centerTitle:true),
