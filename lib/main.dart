@@ -15,9 +15,9 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 9,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 10,
       onCreate: (d, v) async {
-        await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
+        await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)');
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute("CREATE TABLE partner_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
@@ -73,6 +73,9 @@ class Store {
         }
         if (oldVersion < 9) {
           await d.execute("INSERT INTO car_acquisitions(carId,dealId,amount,currency,rate,amountAFN,date,source,notes) SELECT c.id,NULL,COALESCE(c.buy,0),'AFN',COALESCE(c.buyRate,1),COALESCE(c.buy,0)*COALESCE(c.buyRate,1),COALESCE(c.buyDate,datetime('now')),'انتقال سابقه قدیمی','انتقال خودکار از مشخصات موتر؛ واحد پول قدیمی به AFN فرض شده' FROM cars c WHERE NOT EXISTS(SELECT 1 FROM car_acquisitions a WHERE a.carId=c.id)");
+        }
+        if (oldVersion < 10) {
+          await d.execute("ALTER TABLE cars ADD COLUMN buyCurrency TEXT NOT NULL DEFAULT 'AFN'");
         }
       });
   }
@@ -150,7 +153,7 @@ class _HomeState extends State<Home> {
           await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[id]);
           if(incoming!=null){
             final previous=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incoming],orderBy:'date DESC,id DESC',limit:1);
-            if(previous.isNotEmpty){final p=previous.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);}
+            if(previous.isNotEmpty){final p=previous.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);}
           }
         }
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
@@ -226,12 +229,15 @@ class _HomeState extends State<Home> {
     final plate=TextEditingController(text:'${car['plate'] ?? ''}');
     final buy=TextEditingController(text:'${car['buy'] ?? 0}');
     final rate=TextEditingController(text:'${car['buyRate'] ?? 1}');
+    String buyCurrency='AFN';
     final notes=TextEditingController(text:'${car['notes'] ?? ''}');
     final buyDate=TextEditingController(text:'${car['buyDate'] ?? intl.DateFormat('yyyy-MM-dd').format(DateTime.now())}');
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('ویرایش مشخصات موتر'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(buyDate,'تاریخ خرید (YYYY-MM-DD)'),field(notes,'یادداشت')
+        field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),
+        DropdownButtonFormField<String>(value:buyCurrency,decoration:const InputDecoration(labelText:'واحد پول خرید'),items:const ['AFN','USD','PKR'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)buyCurrency=v;}),
+        field(rate,'نرخ تبدیل به افغانی'),field(buyDate,'تاریخ خرید (YYYY-MM-DD)'),field(notes,'یادداشت')
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
@@ -241,10 +247,10 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام، قیمت و نرخ معتبر را وارد کنید')));return;
           }
           await Store.db.transaction((txn)async{
-             await txn.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':exchange,'buyDate':buyDate.text.trim(),'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
+             await txn.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':exchange,'buyCurrency':buyCurrency,'buyDate':buyDate.text.trim(),'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
              final latest=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[car['id']],orderBy:'date DESC,id DESC',limit:1);
-             if(latest.isNotEmpty){await txn.update('car_acquisitions',{'amount':price,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim()},where:'id=?',whereArgs:[latest.first['id']]);}
-             else{await txn.insert('car_acquisitions',{'carId':car['id'],'dealId':null,'amount':price,'currency':'AFN','rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim(),'source':'اصلاح مشخصات موتر','notes':'ثبت خودکار سابقه قیمت خرید'});}
+             if(latest.isNotEmpty){await txn.update('car_acquisitions',{'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim()},where:'id=?',whereArgs:[latest.first['id']]);}
+             else{await txn.insert('car_acquisitions',{'carId':car['id'],'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim(),'source':'اصلاح مشخصات موتر','notes':'ثبت خودکار سابقه قیمت خرید'});}
            });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
@@ -440,25 +446,27 @@ class _HomeState extends State<Home> {
       ])));
   }
   Future<void> addCar() async {
-    final name=TextEditingController(),plate=TextEditingController(),buy=TextEditingController(),rate=TextEditingController(),notes=TextEditingController();
-     final buyDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
-    String? photo; final picker=ImagePicker();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت موتر'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(buyDate,'تاریخ خرید (YYYY-MM-DD)'),field(notes,'یادداشت'),
-      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.camera);if(x!=null)photo=x.path;},icon:const Icon(Icons.camera_alt),label:const Text('عکس با دوربین')),
-      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)photo=x.path;},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
+    final name=TextEditingController(),plate=TextEditingController(),buy=TextEditingController(),rate=TextEditingController(text:'1'),notes=TextEditingController();
+    final buyDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    String? photo; String buyCurrency='AFN'; final picker=ImagePicker();
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(title:const Text('ثبت موتر'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),
+      DropdownButtonFormField<String>(value:buyCurrency,decoration:const InputDecoration(labelText:'واحد پول خرید'),items:const ['AFN','USD','PKR'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>set(()=>buyCurrency=v??'AFN')),
+      field(rate,'نرخ تبدیل به افغانی'),field(buyDate,'تاریخ خرید (YYYY-MM-DD)'),field(notes,'یادداشت'),
+      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.camera);if(x!=null)set(()=>photo=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس با دوربین')),
+      OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)set(()=>photo=x.path);},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
       final price=double.tryParse(buy.text),exchange=double.tryParse(rate.text);
       if(name.text.trim().isEmpty||price==null||price<0||exchange==null||exchange<=0||DateTime.tryParse(buyDate.text.trim())==null){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت خرید و نرخ معتبر را وارد کنید')));return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت و نرخ معتبر را وارد کنید')));return;
       }
-      final carDate=buyDate.text.trim();
+      final carDate=buyDate.text.trim(),amountAFN=price*exchange;
       await Store.db.transaction((txn)async{
-        final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':exchange,'photo':photo,'notes':notes.text});
-        await txn.insert('car_acquisitions',{'carId':carId,'dealId':null,'amount':price,'currency':'AFN','rate':exchange,'amountAFN':price*exchange,'date':carDate,'source':'خرید ابتدایی','notes':'ثبت اولیه موتر'});
+        final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':exchange,'buyCurrency':buyCurrency,'photo':photo,'notes':notes.text});
+        await txn.insert('car_acquisitions',{'carId':carId,'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':amountAFN,'date':carDate,'source':'خرید ابتدایی','notes':'ثبت اولیه موتر'});
       });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
-    },child:const Text('ذخیره'))]));
+    },child:const Text('ذخیره'))])));
   }
   Future<void> addDeal() async {
     if(cars.isEmpty){
