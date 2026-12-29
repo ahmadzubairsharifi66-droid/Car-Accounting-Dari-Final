@@ -137,6 +137,15 @@ class _HomeState extends State<Home> {
     }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
+        final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
+        if(linkedDeal.isNotEmpty){
+          final incoming=linkedDeal.first['incomingCarId'] as int?;
+          await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[id]);
+          if(incoming!=null){
+            final previous=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incoming],orderBy:'date DESC,id DESC',limit:1);
+            if(previous.isNotEmpty){final p=previous.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);}
+          }
+        }
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
       } else if(table=='cars'){
         await txn.delete('documents',where:'carId=?',whereArgs:[id]);
