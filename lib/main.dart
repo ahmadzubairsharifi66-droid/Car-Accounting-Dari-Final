@@ -99,7 +99,7 @@ class _HomeState extends State<Home> {
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
   Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
-  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
+  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']} | حساب باقی: ${((double.tryParse('${x['capital']}')??0)+(double.tryParse('${x['profit']}')??0)-(double.tryParse('${x['withdrawn']}')??0)).toStringAsFixed(2)}'),onTap:()=>editPartner(x),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
   Future<void> delete(String table,int id) async {
     final label=table=='cars'?'موتر':table=='deals'?'معامله':'شریک';
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -397,6 +397,29 @@ class _HomeState extends State<Home> {
       await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))]));
+  }
+  Future<void> editPartner(Map<String,dynamic> partner) async {
+    final name=TextEditingController(text:'${partner['name'] ?? ''}');
+    final capital=TextEditingController(text:'${partner['capital'] ?? 0}');
+    final withdrawn=TextEditingController(text:'${partner['withdrawn'] ?? 0}');
+    final profit=TextEditingController(text:'${partner['profit'] ?? 0}');
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('اصلاح حساب شریک'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام شریک'),field(capital,'مجموع سرمایه'),field(withdrawn,'مجموع برداشت'),field(profit,'مفاد شریک')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final cap=double.tryParse(capital.text),wd=double.tryParse(withdrawn.text),pf=double.tryParse(profit.text);
+          if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;
+          }
+          await Store.db.update('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf},where:'id=?',whereArgs:[partner['id']]);
+          if(ctx.mounted)Navigator.pop(ctx);await refresh();
+        },child:const Text('ذخیره اصلاحات'))
+      ]
+    ));
   }
   Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()),keyboardType:label.contains('نام')||label.contains('یادداشت')||label.contains('طرف')||label.contains('پلیت')||label.contains('مبدأ')||label.contains('مقصد')||label.contains('راننده')||label.contains('شرکت')?TextInputType.text:const TextInputType.numberWithOptions(decimal:true)));
 }
