@@ -40,7 +40,7 @@ void main() {
       expect(profit, 1960);
     });
 
-    test('does not apply an incoming acquisition before its same-day originating deal', () {
+    test('counts same-day barter profit and applies the received car cost to a later sale', () {
       final profit = calculateRealizedCarProfit(
         car: {'id': 4, 'buy': 700, 'buyRate': 1},
         deals: [
@@ -49,9 +49,11 @@ void main() {
         ],
         acquisitions: [
           {'id': 4, 'carId': 4, 'dealId': null, 'date': '2026-11-01', 'amountAFN': 700},
+          {'id': 5, 'carId': 4, 'dealId': 20, 'date': '2026-12-20', 'amountAFN': 800},
         ],
       );
-      expect(profit, 100);
+      // 100 profit on the barter, then 100 on selling the received car.
+      expect(profit, 200);
     });
   });
 }
