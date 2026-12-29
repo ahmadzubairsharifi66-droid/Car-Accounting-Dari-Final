@@ -211,6 +211,15 @@ class _HomeState extends State<Home> {
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این معامله تسویه مالی دارد؛ حذف مستقیم مجاز نیست تا سابقه پرداخت/دریافت و حساب طرف معامله از بین نرود.')));
         return;
       }
+      final linked=await Store.db.query('deals',where:'id=?',whereArgs:[id],limit:1);
+      if(linked.isNotEmpty && linked.first['incomingCarId']!=null){
+        final incomingId=linked.first['incomingCarId'] as int;
+        final prior=await Store.db.query('car_acquisitions',columns:['id'],where:'carId=? AND (dealId IS NULL OR dealId!=?)',whereArgs:[incomingId,id],limit:1);
+        if(prior.isEmpty){
+          if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سابقه خرید قبلی موتر دریافتی موجود نیست؛ پیش از حذف مالچه، قیمت پایه موتر را ثبت و تطبیق کنید.')));
+          return;
+        }
+      }
     }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
@@ -223,9 +232,6 @@ class _HomeState extends State<Home> {
             final previous=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incoming],orderBy:'date DESC,id DESC',limit:1);
             if(previous.isNotEmpty){
               final p=previous.first;
-              await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);
-            } else if(removedAcquisition.isNotEmpty) {
-              final p=removedAcquisition.first;
               await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);
             }
           }
@@ -462,6 +468,13 @@ class _HomeState extends State<Home> {
           if(existingSettlements.isNotEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این مالچه تسویه ثبت‌شده دارد؛ برای جلوگیری از تغییر مانده حساب، ابتدا سوابق تسویه را بررسی کنید')));return;
           }
+          final oldIncomingId=d['incomingCarId'] as int?;
+          if(oldIncomingId!=null){
+            final prior=await Store.db.query('car_acquisitions',columns:['id'],where:'carId=? AND (dealId IS NULL OR dealId!=?)',whereArgs:[oldIncomingId,d['id']],limit:1);
+            if(prior.isEmpty){
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سابقه خرید پایه موتر دریافتی موجود نیست؛ پیش از اصلاح مالچه، قیمت پایه را ثبت و تطبیق کنید')));return;
+            }
+          }
           await Store.db.transaction((txn)async{
             await txn.update('deals',{
             'type':type,'amount':a,'currency':currency,'rate':r,'date':dealDate.text.trim(),'person':person.text,
@@ -481,9 +494,6 @@ class _HomeState extends State<Home> {
               final prior=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[oldIncoming],orderBy:'date DESC,id DESC',limit:1);
               if(prior.isNotEmpty){
                 final p=prior.first;
-                await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);
-              } else if(oldAcquisition.isNotEmpty) {
-                final p=oldAcquisition.first;
                 await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);
               }
             }
