@@ -217,10 +217,17 @@ class _HomeState extends State<Home> {
         final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
         if(linkedDeal.isNotEmpty){
           final incoming=linkedDeal.first['incomingCarId'] as int?;
+          final removedAcquisition=await txn.query('car_acquisitions',where:'dealId=?',whereArgs:[id],limit:1);
           await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[id]);
           if(incoming!=null){
             final previous=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incoming],orderBy:'date DESC,id DESC',limit:1);
-            if(previous.isNotEmpty){final p=previous.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);}
+            if(previous.isNotEmpty){
+              final p=previous.first;
+              await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);
+            } else if(removedAcquisition.isNotEmpty) {
+              final p=removedAcquisition.first;
+              await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);
+            }
           }
         }
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
@@ -447,13 +454,6 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
-
-          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
-          }
-          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
-          }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
@@ -579,6 +579,9 @@ class _HomeState extends State<Home> {
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
           if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
+          }
+          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
