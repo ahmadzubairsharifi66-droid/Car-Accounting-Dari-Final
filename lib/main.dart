@@ -46,6 +46,18 @@ class Store {
         }
         if (oldVersion < 6) {
           await d.execute("ALTER TABLE barter_settlements ADD COLUMN direction TEXT NOT NULL DEFAULT ''");
+          await d.execute("""
+            UPDATE barter_settlements
+            SET direction = CASE
+              WHEN COALESCE((
+                SELECT (COALESCE(deals.amount, 0) * COALESCE(deals.rate, 1)) -
+                       (COALESCE(deals.barterIncomingAmount, 0) * COALESCE(deals.barterIncomingRate, 1))
+                FROM deals WHERE deals.id = barter_settlements.dealId
+              ), 0) >= 0 THEN 'دریافت'
+              ELSE 'پرداخت'
+            END
+            WHERE direction = ''
+          """);
         }
       });
   }
