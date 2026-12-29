@@ -15,7 +15,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 8,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 9,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
@@ -70,6 +70,9 @@ class Store {
           await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'سرمایه',capital,datetime('now'),'انتقال از حساب قبلی' FROM partners WHERE COALESCE(capital,0)>0");
           await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'برداشت',withdrawn,datetime('now'),'انتقال از حساب قبلی' FROM partners WHERE COALESCE(withdrawn,0)>0");
           await d.execute("INSERT INTO partner_ledger(partnerId,kind,amount,date,notes) SELECT id,'تعدیل مفاد',profit,datetime('now'),'انتقال مفاد قبلی؛ مبلغ دستی و غیرتوزیع‌شده' FROM partners WHERE COALESCE(profit,0)<>0");
+        }
+        if (oldVersion < 9) {
+          await d.execute("INSERT INTO car_acquisitions(carId,dealId,amount,currency,rate,amountAFN,date,source,notes) SELECT c.id,NULL,COALESCE(c.buy,0),'AFN',COALESCE(c.buyRate,1),COALESCE(c.buy,0)*COALESCE(c.buyRate,1),COALESCE(c.buyDate,datetime('now')),'انتقال سابقه قدیمی','انتقال خودکار از مشخصات موتر؛ واحد پول قدیمی به AFN فرض شده' FROM cars c WHERE NOT EXISTS(SELECT 1 FROM car_acquisitions a WHERE a.carId=c.id)");
         }
       });
   }
@@ -367,6 +370,9 @@ class _HomeState extends State<Home> {
           }
           
           
+          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
+          }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
@@ -387,6 +393,16 @@ class _HomeState extends State<Home> {
             'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
             },where:'id=?',whereArgs:[d['id']]);
+            final oldIncoming=d['incomingCarId'] as int?;
+            await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
+            if(oldIncoming!=null){
+              final prior=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[oldIncoming],orderBy:'date DESC,id DESC',limit:1);
+              if(prior.isNotEmpty){final p=prior.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);}
+            }
+            if(type=='مالچه/تبدیلی' && incomingCarId!=null){
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
+              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now())},where:'id=?',whereArgs:[incomingCarId]);
+            }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
               if(difference.abs()>0.009){
