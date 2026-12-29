@@ -637,7 +637,14 @@ class _HomeState extends State<Home> {
         if(entries.isEmpty) const Text('هنوز گردش حساب ثبت نشده است.'),
         ...entries.map((e)=>ListTile(dense:true,title:Text('${e['kind']} | ${e['amount']} افغانی'),subtitle:Text('${e['date']}\n${e['notes']}'))),
       ]))),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        FilledButton.icon(
+          onPressed:(){Navigator.pop(ctx);editPartner(partner);},
+          icon:const Icon(Icons.edit),
+          label:const Text('اصلاح حساب شریک'),
+        ),
+      ],
     ));
   }
   Future<void> editPartner(Map<String,dynamic> partner) async {
