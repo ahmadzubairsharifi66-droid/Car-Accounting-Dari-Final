@@ -293,7 +293,14 @@ class _HomeState extends State<Home> {
       field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت'),
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.camera);if(x!=null)photo=x.path;},icon:const Icon(Icons.camera_alt),label:const Text('عکس با دوربین')),
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)photo=x.path;},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('cars',{'name':name.text,'plate':plate.text,'buy':double.tryParse(buy.text)??0,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),'buyRate':double.tryParse(rate.text)??1,'photo':photo,'notes':notes.text});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
+      final price=double.tryParse(buy.text),exchange=double.tryParse(rate.text);
+      if(name.text.trim().isEmpty||price==null||price<0||exchange==null||exchange<=0){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت خرید و نرخ معتبر را وارد کنید')));return;
+      }
+      await Store.db.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),'buyRate':exchange,'photo':photo,'notes':notes.text});
+      if(ctx.mounted)Navigator.pop(ctx);await refresh();
+    },child:const Text('ذخیره'))]));
   }
   Future<void> addDeal() async {
     final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),
@@ -354,7 +361,14 @@ class _HomeState extends State<Home> {
   }
   Future<void> addPartner() async {
     final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت شریک'),content:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{await Store.db.insert('partners',{'name':name.text,'capital':double.tryParse(capital.text)??0,'withdrawn':double.tryParse(withdraw.text)??0,'profit':double.tryParse(profit.text)??0});if(ctx.mounted)Navigator.pop(ctx);await refresh();},child:const Text('ذخیره'))]));
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت شریک'),content:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
+      final cap=double.tryParse(capital.text),wd=double.tryParse(withdraw.text),pf=double.tryParse(profit.text);
+      if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید')));return;
+      }
+      await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
+      if(ctx.mounted)Navigator.pop(ctx);await refresh();
+    },child:const Text('ذخیره'))]));
   }
   Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()),keyboardType:label.contains('نام')||label.contains('یادداشت')||label.contains('طرف')||label.contains('پلیت')||label.contains('مبدأ')||label.contains('مقصد')||label.contains('راننده')||label.contains('شرکت')?TextInputType.text:const TextInputType.numberWithOptions(decimal:true)));
 }
