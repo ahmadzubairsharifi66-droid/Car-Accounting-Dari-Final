@@ -114,6 +114,10 @@ class _HomeState extends State<Home> {
     ));
   }
   Future<void> showDeal(Map<String,dynamic> d) async {
+    final outgoingAFN=(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1);
+    final incomingAFN=(double.tryParse('${d['barterIncomingAmount']}')??0)*(double.tryParse('${d['barterIncomingRate']}')??1);
+    final barterDifference=outgoingAFN-incomingAFN;
+    final barterDifferenceLabel=barterDifference>0?'طرف معامله باید به ما بپردازد':barterDifference<0?'ما باید به طرف معامله بپردازیم':'تفاوت نقدی ندارد';
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
       content:SingleChildScrollView(child:Text(
@@ -121,6 +125,11 @@ class _HomeState extends State<Home> {
         'ارزش موتر دریافتی در مالچه: ${d['barterIncomingAmount'] ?? 0} ${d['barterIncomingCurrency'] ?? 'AFN'}\n'
         'نرخ موتر واگذار‌شده: ${d['rate']}\n'
         'نرخ موتر دریافتی: ${d['barterIncomingRate'] ?? 1}\n'
+        'تفاوت محاسبه‌شده به افغانی: ${barterDifference.toStringAsFixed(2)}\n'
+        '${barterDifferenceLabel}\n'
+        'وضعیت ثبت‌شده: ${d['barterSettlementStatus'] ?? 'نقدی'}\n'
+        'طرف پرداخت/دریافت تفاوت: ${d['barterCounterparty'] ?? '-'}\n'
+        'تاریخ وعده پرداخت: ${d['barterDueDate'] ?? '-'}\n'
         'تاریخ: ${d['date']}\nطرف معامله: ${d['person']}\n'
         'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
