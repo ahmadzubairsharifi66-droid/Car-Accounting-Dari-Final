@@ -118,10 +118,16 @@ class _HomeState extends State<Home> {
     ));
   }
   Future<void> showDeal(Map<String,dynamic> d) async {
+    final settlements=d['type']=='مالچه/تبدیلی'
+        ? await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[d['id']],orderBy:'id ASC')
+        : <Map<String,dynamic>>[];
     final outgoingAFN=(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1);
     final incomingAFN=(double.tryParse('${d['barterIncomingAmount']}')??0)*(double.tryParse('${d['barterIncomingRate']}')??1);
     final barterDifference=outgoingAFN-incomingAFN;
     final barterDifferenceLabel=barterDifference>0?'طرف معامله باید به ما بپردازد':barterDifference<0?'ما باید به طرف معامله بپردازیم':'تفاوت نقدی ندارد';
+    final settled=settlements.fold<double>(0,(sum,x)=>sum+(double.tryParse('${x['amountAFN']}')??0));
+    final remaining=(barterDifference.abs()-settled).clamp(0.0,double.infinity);
+
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
       content:SingleChildScrollView(child:Text(
@@ -135,6 +141,9 @@ class _HomeState extends State<Home> {
         'طرف پرداخت/دریافت تفاوت: ${d['barterCounterparty'] ?? '-'}\n'
         'تاریخ وعده پرداخت: ${d['barterDueDate'] ?? '-'}\n'
         'تاریخ: ${d['date']}\nطرف معامله: ${d['person']}\n'
+        'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
+        'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
+        'سوابق تسویه: ${settlements.length} مورد\\n'
         'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
@@ -142,8 +151,40 @@ class _HomeState extends State<Home> {
         'انتقال‌دهنده: ${d['transportProvider'] ?? '-'}\nیادداشت: ${d['notes']}')),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        if(d['type']=='مالچه/تبدیلی' && remaining>0.009)
+          FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await recordBarterSettlement(d,remaining);},icon:const Icon(Icons.payments),label:const Text('ثبت پرداخت/دریافت')),
         FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editDeal(d);},icon:const Icon(Icons.edit),label:const Text('ویرایش معامله'))
       ]));
+  }
+  Future<void> recordBarterSettlement(Map<String,dynamic> deal,double remaining) async {
+    final amount=TextEditingController(text:remaining.toStringAsFixed(2));
+    final notes=TextEditingController();
+    String method='نقدی';
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
+      title:const Text('ثبت تسویه تفاوت مالچه'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی'),
+        field(amount,'مبلغ این پرداخت/دریافت به افغانی'),
+        DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'روش تسویه'),items:['نقدی','حواله/بانکی','تهاتر دیگر'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>set(()=>method=v!)),
+        field(notes,'یادداشت/رسید')
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final value=double.tryParse(amount.text);
+          if(value==null||value<=0||value>remaining+0.009){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر و از باقی‌مانده بیشتر نباشد')));return;
+          }
+          await Store.db.insert('barter_settlements',{
+            'dealId':deal['id'],'amountAFN':value,
+            'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+            'method':method,'notes':notes.text
+          });
+          if(ctx.mounted)Navigator.pop(ctx);
+          await showDeal(deal);
+        },child:const Text('ثبت تسویه'))
+      ]
+    )));
   }
   Future<void> editDeal(Map<String,dynamic> d) async {
     final amount=TextEditingController(text:'${d['amount']}');
