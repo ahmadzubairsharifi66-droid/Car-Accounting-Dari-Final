@@ -330,7 +330,7 @@ class _HomeState extends State<Home> {
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز موتر واگذار‌شده'),
         if(type=='مالچه/تبدیلی') ...[
-          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (سابقه مستقل)'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
+          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (سابقه مستقل)'),items:cars.where((c)=>c['id']!=d['carId']).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
           field(incomingRate,'نرخ ارز موتر دریافتی'),
@@ -353,6 +353,7 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
+          
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;}
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
