@@ -144,6 +144,9 @@ class _HomeState extends State<Home> {
     final transportProvider=TextEditingController(text:d['transportProvider'] ?? '');
     final incomingAmount=TextEditingController(text:'${d['barterIncomingAmount'] ?? 0}');
     final incomingRate=TextEditingController(text:'${d['barterIncomingRate'] ?? 1}');
+    final barterCounterparty=TextEditingController(text:d['barterCounterparty'] ?? '');
+    final barterDueDate=TextEditingController(text:d['barterDueDate'] ?? '');
+    String settlementStatus=d['barterSettlementStatus'] ?? 'نقدی';
     final notes=TextEditingController(text:d['notes'] ?? '');
     String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN',incomingCurrency=d['barterIncomingCurrency'] ?? 'AFN';
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
@@ -156,7 +159,9 @@ class _HomeState extends State<Home> {
         if(type=='مالچه/تبدیلی') ...[
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
-          field(incomingRate,'نرخ ارز موتر دریافتی')
+          field(incomingRate,'نرخ ارز موتر دریافتی'),
+          DropdownButtonFormField<String>(value:settlementStatus,decoration:const InputDecoration(labelText:'وضعیت تفاوت نقدی مالچه'),items:['نقدی','باقی‌مانده'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>settlementStatus=v!)),
+          field(barterCounterparty,'شخص پرداخت‌کننده/گیرنده تفاوت'),field(barterDueDate,'تاریخ وعده پرداخت (اختیاری)')
         ],
         field(person,'طرف معامله'),field(commission,'کمیشن خرید/فروش'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
@@ -177,7 +182,10 @@ class _HomeState extends State<Home> {
             'commission':co,'repair':re,'transport':tr,'transportFrom':transportFrom.text,
             'transportTo':transportTo.text,'transportProvider':transportProvider.text,
             'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
-            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,'notes':notes.text
+            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
+            'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
+            'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
+            'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
           },where:'id=?',whereArgs:[d['id']]);
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
@@ -198,8 +206,9 @@ class _HomeState extends State<Home> {
       commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),
       transport=TextEditingController(text:'0'),transportFrom=TextEditingController(),
       transportTo=TextEditingController(),transportProvider=TextEditingController(),
-      incomingAmount=TextEditingController(text:'0'),incomingRate=TextEditingController(text:'1'),notes=TextEditingController();
-    String type='خرید',currency='AFN',incomingCurrency='AFN';
+      incomingAmount=TextEditingController(text:'0'),incomingRate=TextEditingController(text:'1'),
+      barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
+    String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
     int? carId=cars.isEmpty?null:cars.first['id'];
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('ثبت معامله'),
