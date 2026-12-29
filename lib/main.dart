@@ -149,7 +149,35 @@ class _HomeState extends State<Home> {
           await showCar(c);
         },icon:const Icon(Icons.add_a_photo),label:const Text('افزودن سند خرید یا فروش')),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))]
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        FilledButton.icon(onPressed:()async{Navigator.pop(ctx);await editCar(c);},icon:const Icon(Icons.edit),label:const Text('ویرایش مشخصات'))
+      ]
+    ));
+  }
+  Future<void> editCar(Map<String,dynamic> car) async {
+    final name=TextEditingController(text:'${car['name'] ?? ''}');
+    final plate=TextEditingController(text:'${car['plate'] ?? ''}');
+    final buy=TextEditingController(text:'${car['buy'] ?? 0}');
+    final rate=TextEditingController(text:'${car['buyRate'] ?? 1}');
+    final notes=TextEditingController(text:'${car['notes'] ?? ''}');
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ویرایش مشخصات موتر'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام/مدل موتر'),field(plate,'نمبر پلیت'),field(buy,'قیمت خرید'),field(rate,'نرخ ارز خرید'),field(notes,'یادداشت')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final price=double.tryParse(buy.text),exchange=double.tryParse(rate.text);
+          if(name.text.trim().isEmpty||price==null||price<0||exchange==null||exchange<=0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام، قیمت و نرخ معتبر را وارد کنید')));return;
+          }
+          await Store.db.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':exchange,'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره اصلاحات'))
+      ]
     ));
   }
   Future<void> showDeal(Map<String,dynamic> d) async {
