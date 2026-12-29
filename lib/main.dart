@@ -422,11 +422,11 @@ class _HomeState extends State<Home> {
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
             if(oldIncoming!=null){
               final prior=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[oldIncoming],orderBy:'date DESC,id DESC',limit:1);
-              if(prior.isNotEmpty){final p=prior.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);}
+              if(prior.isNotEmpty){final p=prior.first;await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[oldIncoming]);}
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
               await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
-              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyDate':dealDate.text.trim()},where:'id=?',whereArgs:[incomingCarId]);
+              await txn.update('cars',{'buy':ia,'buyRate':ir,'buyCurrency':incomingCurrency,'buyDate':dealDate.text.trim()},where:'id=?',whereArgs:[incomingCarId]);
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
