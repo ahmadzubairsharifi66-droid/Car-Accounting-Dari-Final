@@ -15,13 +15,13 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 5,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 6,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '')''');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
-        await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+        await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, direction TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -43,6 +43,9 @@ class Store {
         }
         if (oldVersion < 5) {
           await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+        }
+        if (oldVersion < 6) {
+          await d.execute("ALTER TABLE barter_settlements ADD COLUMN direction TEXT NOT NULL DEFAULT ''");
         }
       });
   }
@@ -154,7 +157,7 @@ class _HomeState extends State<Home> {
         'مجموع تسویه‌شده: ${settled.toStringAsFixed(2)} افغانی\\n'
         'باقی‌مانده: ${remaining.toStringAsFixed(2)} افغانی\\n'
         'سوابق تسویه: ${settlements.length} مورد\\n'
-        +settlements.map((x)=>'  • ${x['date']} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()
+        +settlements.map((x)=>'  • ${x['date']} | ${x['direction'] == 'دریافت' ? 'دریافت' : x['direction'] == 'پرداخت' ? 'پرداخت' : 'جهت نامشخص'} | ${x['amountAFN']} افغانی | ${x['method']} | ${x['notes']}\\n').join()
         +'کمیشن: ${d['commission']}\nترمیم: ${d['repair']}\n'
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
@@ -187,8 +190,11 @@ class _HomeState extends State<Home> {
           if(value==null||value<=0||value>remaining+0.009){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر و از باقی‌مانده بیشتر نباشد')));return;
           }
+          final outgoing=(double.tryParse('${deal['amount']}')??0)*(double.tryParse('${deal['rate']}')??1);
+          final incoming=(double.tryParse('${deal['barterIncomingAmount']}')??0)*(double.tryParse('${deal['barterIncomingRate']}')??1);
+          final direction=outgoing-incoming>=0?'دریافت':'پرداخت';
           await Store.db.insert('barter_settlements',{
-            'dealId':deal['id'],'amountAFN':value,
+            'dealId':deal['id'],'amountAFN':value,'direction':direction,
             'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
             'method':method,'notes':notes.text
           });
