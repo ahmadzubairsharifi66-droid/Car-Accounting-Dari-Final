@@ -229,7 +229,7 @@ class _HomeState extends State<Home> {
     final plate=TextEditingController(text:'${car['plate'] ?? ''}');
     final buy=TextEditingController(text:'${car['buy'] ?? 0}');
     final rate=TextEditingController(text:'${car['buyRate'] ?? 1}');
-    String buyCurrency='AFN';
+    String buyCurrency='${car['buyCurrency'] ?? 'AFN'}';
     final notes=TextEditingController(text:'${car['notes'] ?? ''}');
     final buyDate=TextEditingController(text:'${car['buyDate'] ?? intl.DateFormat('yyyy-MM-dd').format(DateTime.now())}');
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
@@ -248,7 +248,7 @@ class _HomeState extends State<Home> {
           }
           await Store.db.transaction((txn)async{
              await txn.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':exchange,'buyCurrency':buyCurrency,'buyDate':buyDate.text.trim(),'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
-             final latest=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[car['id']],orderBy:'date DESC,id DESC',limit:1);
+             final latest=await txn.query('car_acquisitions',where:'carId=? AND dealId IS NULL',whereArgs:[car['id']],orderBy:'date DESC,id DESC',limit:1);
              if(latest.isNotEmpty){await txn.update('car_acquisitions',{'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim()},where:'id=?',whereArgs:[latest.first['id']]);}
              else{await txn.insert('car_acquisitions',{'carId':car['id'],'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim(),'source':'اصلاح مشخصات موتر','notes':'ثبت خودکار سابقه قیمت خرید'});}
            });
