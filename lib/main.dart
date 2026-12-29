@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'accounting_math.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:image_picker/image_picker.dart';
@@ -167,46 +168,9 @@ class _HomeState extends State<Home> {
     });
     await refresh();
   }
-  double carRealizedProfit(Map<String,dynamic> car) {
-    final carId=car['id'];
-    final carDeals=deals.where((d)=>d['carId']==carId).toList()
-      ..sort((a,b){
-        final byDate=(a['date'] ?? '').toString().compareTo((b['date'] ?? '').toString());
-        return byDate!=0?byDate:(a['id'] as int).compareTo(b['id'] as int);
-      });
-    final carAcquisitions=acquisitions.where((a)=>a['carId']==carId).toList()
-      ..sort((a,b){
-        final byDate=(a['date'] ?? '').toString().compareTo((b['date'] ?? '').toString());
-        return byDate!=0?byDate:(a['id'] as int).compareTo(b['id'] as int);
-      });
-    // Each acquisition establishes the cost basis for the next disposal.
-    // This avoids using a later barter value as the cost of an earlier sale.
-    var acquisitionIndex=0;
-    Map<String,dynamic>? activeAcquisition;
-    var realized=0.0;
-    for(final deal in carDeals){
-      while(acquisitionIndex<carAcquisitions.length &&
-          (carAcquisitions[acquisitionIndex]['date'] ?? '').toString().compareTo((deal['date'] ?? '').toString())<=0 &&
-          ((carAcquisitions[acquisitionIndex]['date'] ?? '').toString()!='${deal['date'] ?? ''}' ||
-           carAcquisitions[acquisitionIndex]['dealId']==null ||
-           (carAcquisitions[acquisitionIndex]['dealId'] as int)<=(deal['id'] as int))){
-        activeAcquisition=carAcquisitions[acquisitionIndex++];
-      }
-      final type=(deal['type'] ?? '').toString();
-      if(type!='فروش' && type!='مالچه/تبدیلی')continue;
-      final proceeds=(double.tryParse('${deal['amount']}')??0)*(double.tryParse('${deal['rate']}')??1);
-      final cost=activeAcquisition==null
-          ? (double.tryParse('${car['buy']}')??0)*(double.tryParse('${car['buyRate']}')??1)
-          : (double.tryParse('${activeAcquisition['amountAFN']}') ??
-              (double.tryParse('${activeAcquisition['amount']}')??0)*(double.tryParse('${activeAcquisition['rate']}')??1));
-      final expenses=(double.tryParse('${deal['commission']}')??0)*(double.tryParse('${deal['rate']}')??1)+
-          (double.tryParse('${deal['repair']}')??0)*(double.tryParse('${deal['rate']}')??1)+
-          (double.tryParse('${deal['transport']}')??0)*(double.tryParse('${deal['rate']}')??1);
-      realized+=proceeds-cost-expenses;
-      activeAcquisition=null;
-    }
-    return realized;
-  }
+  double carRealizedProfit(Map<String,dynamic> car) =>
+      calculateRealizedCarProfit(car:car,deals:deals,acquisitions:acquisitions);
+
   Future<void> showCar(Map<String,dynamic> c) async {
     final docs = await Store.db.query('documents', where:'carId=?', whereArgs:[c['id']], orderBy:'id DESC');
     final history = await Store.db.query('deals',where:'carId=? OR incomingCarId=?',whereArgs:[c['id'],c['id']],orderBy:'date DESC');
