@@ -201,6 +201,13 @@ class _HomeState extends State<Home> {
     ));
   }
   Future<void> showDeal(Map<String,dynamic> d) async {
+    String outgoingCarName='نامشخص', incomingCarName='ثبت نشده';
+    final outgoingCarRows=await Store.db.query('cars',where:'id=?',whereArgs:[d['carId']],limit:1);
+    if(outgoingCarRows.isNotEmpty) outgoingCarName='${outgoingCarRows.first['name']} | ${outgoingCarRows.first['plate'] ?? '-'}';
+    if(d['incomingCarId']!=null){
+      final incomingCarRows=await Store.db.query('cars',where:'id=?',whereArgs:[d['incomingCarId']],limit:1);
+      if(incomingCarRows.isNotEmpty) incomingCarName='${incomingCarRows.first['name']} | ${incomingCarRows.first['plate'] ?? '-'}';
+    }
     final settlements=d['type']=='مالچه/تبدیلی'
         ? await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[d['id']],orderBy:'id ASC')
         : <Map<String,dynamic>>[];
@@ -214,6 +221,8 @@ class _HomeState extends State<Home> {
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
       content:SingleChildScrollView(child:Text(
+        'موتر واگذار‌شده: $outgoingCarName\n'
+        'موتر دریافتی: $incomingCarName\n'
         'مبلغ موتر واگذار‌شده: ${d['amount']} ${d['currency']}\n'
         'ارزش موتر دریافتی در مالچه: ${d['barterIncomingAmount'] ?? 0} ${d['barterIncomingCurrency'] ?? 'AFN'}\n'
         'نرخ موتر واگذار‌شده: ${d['rate']}\n'
@@ -297,6 +306,7 @@ class _HomeState extends State<Home> {
     String settlementStatus=d['barterSettlementStatus'] ?? 'نقدی';
     final notes=TextEditingController(text:d['notes'] ?? '');
     String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN',incomingCurrency=d['barterIncomingCurrency'] ?? 'AFN';
+    int? incomingCarId=d['incomingCarId'] as int?;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('اصلاح معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -328,6 +338,9 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
+          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
+          }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
@@ -341,6 +354,7 @@ class _HomeState extends State<Home> {
             'type':type,'amount':a,'currency':currency,'rate':r,'person':person.text,
             'commission':co,'repair':re,'transport':tr,'transportFrom':transportFrom.text,
             'transportTo':transportTo.text,'transportProvider':transportProvider.text,
+            'incomingCarId':type=='مالچه/تبدیلی'?incomingCarId:null,
             'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
             'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
             'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
