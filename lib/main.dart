@@ -448,6 +448,9 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
 
+          if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
+          }
           if(type=='مالچه/تبدیلی' && ia<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ارزش موتر دریافتی را وارد کنید')));return;}
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
