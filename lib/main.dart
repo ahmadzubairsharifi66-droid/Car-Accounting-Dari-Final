@@ -15,7 +15,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 3,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 4,
       onCreate: (d, v) async {
         await d.execute('CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, photo TEXT, notes TEXT)');
         await d.execute('CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '')');
@@ -34,6 +34,11 @@ class Store {
           await d.execute('ALTER TABLE deals ADD COLUMN barterIncomingAmount REAL NOT NULL DEFAULT 0');
           await d.execute("ALTER TABLE deals ADD COLUMN barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN'");
           await d.execute('ALTER TABLE deals ADD COLUMN barterIncomingRate REAL NOT NULL DEFAULT 1');
+        }
+        if (oldVersion < 4) {
+          await d.execute("ALTER TABLE deals ADD COLUMN barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی'");
+          await d.execute("ALTER TABLE deals ADD COLUMN barterCounterparty TEXT NOT NULL DEFAULT ''");
+          await d.execute("ALTER TABLE deals ADD COLUMN barterDueDate TEXT NOT NULL DEFAULT ''");
         }
       });
   }
