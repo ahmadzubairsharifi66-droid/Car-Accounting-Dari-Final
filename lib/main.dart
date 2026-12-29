@@ -253,6 +253,12 @@ class _HomeState extends State<Home> {
           final outgoing=(double.tryParse('${deal['amount']}')??0)*(double.tryParse('${deal['rate']}')??1);
           final incoming=(double.tryParse('${deal['barterIncomingAmount']}')??0)*(double.tryParse('${deal['barterIncomingRate']}')??1);
           final direction=outgoing-incoming>=0?'دریافت':'پرداخت';
+          final existing=await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[deal['id']]);
+          final already=existing.fold<double>(0,(sum,x)=>sum+(double.tryParse('${x['amountAFN']}')??0));
+          final currentRemaining=(outgoing-incoming).abs()-already;
+          if(value>currentRemaining+0.009){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این مبلغ از باقی‌مانده فعلی بیشتر است؛ دوباره بررسی کنید')));return;
+          }
           await Store.db.insert('barter_settlements',{
             'dealId':deal['id'],'amountAFN':value,'direction':direction,
             'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
