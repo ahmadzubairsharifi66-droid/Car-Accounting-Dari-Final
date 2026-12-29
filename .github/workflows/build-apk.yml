@@ -17,6 +17,8 @@ jobs:
         run: flutter create --platforms=android --org com.caraccounting .
       - name: Get packages
         run: flutter pub get
+      - name: Remove generated placeholder widget test
+        run: rm -f test/widget_test.dart
       - name: Run accounting unit tests
         run: flutter test
       - name: Build APK
