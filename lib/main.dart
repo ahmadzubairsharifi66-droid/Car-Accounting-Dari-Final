@@ -505,7 +505,11 @@ class _HomeState extends State<Home> {
       if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید')));return;
       }
-      await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
+      final partnerId=await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
+      final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+      if(cap>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'سرمایه','amount':cap,'date':now,'notes':'سرمایه ابتدایی'});
+      if(wd>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'برداشت','amount':wd,'date':now,'notes':'برداشت ابتدایی'});
+      if(pf!=0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'تعدیل مفاد','amount':pf,'date':now,'notes':'مفاد ابتدایی دستی؛ نه محاسبه خودکار'});
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))]));
   }
@@ -526,7 +530,15 @@ class _HomeState extends State<Home> {
           if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;
           }
-          await Store.db.update('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf},where:'id=?',whereArgs:[partner['id']]);
+          final oldCap=double.tryParse('${partner['capital']}')??0,oldWd=double.tryParse('${partner['withdrawn']}')??0,oldPf=double.tryParse('${partner['profit']}')??0;
+          final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+          await Store.db.transaction((txn)async{
+            await txn.update('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf},where:'id=?',whereArgs:[partner['id']]);
+            final capDelta=cap-oldCap,wdDelta=wd-oldWd,pfDelta=pf-oldPf;
+            if(capDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':capDelta>0?'افزایش سرمایه':'کاهش سرمایه','amount':capDelta.abs(),'date':now,'notes':'اصلاح مجموع قبلی'});
+            if(wdDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':wdDelta>0?'برداشت':'برگشت برداشت','amount':wdDelta.abs(),'date':now,'notes':'اصلاح مجموع قبلی'});
+            if(pfDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':'تعدیل مفاد','amount':pfDelta,'date':now,'notes':'تعدیل دستی؛ نیازمند تطبیق با سود واقعی'});
+          });
           if(ctx.mounted)Navigator.pop(ctx);await refresh();
         },child:const Text('ذخیره اصلاحات'))
       ]
