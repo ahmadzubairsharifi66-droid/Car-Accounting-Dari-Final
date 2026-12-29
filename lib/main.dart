@@ -88,7 +88,72 @@ class CarApp extends StatelessWidget {
   const CarApp({super.key});
   @override Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner:false, title:'حسابداری موترفروشی',
-    theme:ThemeData(useMaterial3:true, colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff123b63)), scaffoldBackgroundColor:const Color(0xfff4f6f9), fontFamily:'Arial'),
+    theme:ThemeData(
+      useMaterial3:true,
+      colorScheme:ColorScheme.fromSeed(
+        seedColor:const Color(0xff176B68),
+        brightness:Brightness.light,
+        surface:const Color(0xffFFFFFF),
+      ).copyWith(
+        primary:const Color(0xff173B57),
+        onPrimary:const Color(0xffFFFFFF),
+        secondary:const Color(0xff2D817A),
+        onSecondary:const Color(0xffFFFFFF),
+        surface:const Color(0xffFFFFFF),
+        onSurface:const Color(0xff243746),
+        outline:const Color(0xffD8E1E7),
+      ),
+      scaffoldBackgroundColor:const Color(0xffF3F6F8),
+      cardTheme:const CardThemeData(
+        color:Color(0xffFFFFFF),
+        elevation:1,
+        shadowColor:Color(0x140F2B3D),
+        margin:EdgeInsets.symmetric(vertical:6,horizontal:2),
+        shape:RoundedRectangleBorder(
+          borderRadius:BorderRadius.all(Radius.circular(16)),
+          side:BorderSide(color:Color(0xffE4EBEF),width:0.7),
+        ),
+      ),
+      appBarTheme:const AppBarTheme(
+        backgroundColor:Color(0xff173B57),
+        foregroundColor:Color(0xffFFFFFF),
+        elevation:0,
+        centerTitle:true,
+      ),
+      navigationBarTheme:const NavigationBarThemeData(
+        backgroundColor:Color(0xffFFFFFF),
+        indicatorColor:Color(0xffDCEDEA),
+        elevation:2,
+      ),
+      floatingActionButtonTheme:const FloatingActionButtonThemeData(
+        backgroundColor:Color(0xff176B68),
+        foregroundColor:Color(0xffFFFFFF),
+      ),
+      dialogTheme:const DialogThemeData(
+        backgroundColor:Color(0xffFFFFFF),
+        surfaceTintColor:Color(0xffFFFFFF),
+        shape:RoundedRectangleBorder(
+          borderRadius:BorderRadius.all(Radius.circular(20)),
+        ),
+      ),
+      inputDecorationTheme:const InputDecorationTheme(
+        filled:true,
+        fillColor:Color(0xffF8FAFB),
+        border:OutlineInputBorder(
+          borderRadius:BorderRadius.all(Radius.circular(12)),
+          borderSide:BorderSide(color:Color(0xffD8E1E7)),
+        ),
+        enabledBorder:OutlineInputBorder(
+          borderRadius:BorderRadius.all(Radius.circular(12)),
+          borderSide:BorderSide(color:Color(0xffD8E1E7)),
+        ),
+        focusedBorder:OutlineInputBorder(
+          borderRadius:BorderRadius.all(Radius.circular(12)),
+          borderSide:BorderSide(color:Color(0xff176B68),width:1.6),
+        ),
+      ),
+      fontFamily:'Arial',
+    ),
     home:const Directionality(textDirection:TextDirection.rtl, child: Home()));
 }
 
