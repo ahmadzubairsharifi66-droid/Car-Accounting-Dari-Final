@@ -762,7 +762,7 @@ class _HomeState extends State<Home> {
     },child:const Text('ذخیره'))]));
   }
   Future<void> showPartnerLedger(Map<String,dynamic> partner) async {
-    final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'id DESC');
+    final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'date DESC,id DESC');
     if(!mounted)return;
     final summary=calculatePartnerAccountSummary(
       ledgerEntries:entries,
@@ -811,6 +811,11 @@ class _HomeState extends State<Home> {
           final value=double.tryParse(amount.text.trim());
           if(value==null||!value.isFinite||value<=0||DateTime.tryParse(date.text.trim())==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ مثبت و تاریخ معتبر وارد کنید')));return;}
           final partnerId=partner['id'] as int;
+          final currentWithdrawn=double.tryParse('${partner['withdrawn']}')??0;
+          if(kind=='برگشت برداشت'&&value>currentWithdrawn+0.009){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ برگشت از مجموع برداشت بیشتر است')));
+            return;
+          }
           await Store.db.transaction((txn)async{
             final rows=await txn.query('partners',where:'id=?',whereArgs:[partnerId],limit:1);
             if(rows.isEmpty)throw StateError('شریک پیدا نشد');
@@ -818,7 +823,6 @@ class _HomeState extends State<Home> {
             final cap=double.tryParse('${current['capital']}')??0;
             final wd=double.tryParse('${current['withdrawn']}')??0;
             final pf=double.tryParse('${current['profit']}')??0;
-            if(kind=='برگشت برداشت'&&value>wd+0.009)throw StateError('مبلغ برگشت از مجموع برداشت بیشتر است');
             await txn.insert('partner_ledger',{'partnerId':partnerId,'kind':kind,'amount':value,'date':date.text.trim(),'notes':notes.text.trim()});
             await txn.update('partners',{'capital':kind=='سرمایه'?cap+value:cap,'withdrawn':kind=='برداشت'?wd+value:kind=='برگشت برداشت'?wd-value:wd,'profit':kind=='تعدیل مفاد'?pf+value:pf},where:'id=?',whereArgs:[partnerId]);
           });
