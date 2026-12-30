@@ -73,7 +73,9 @@ class OfflineBackupService {
           final value = row[field];
           if (value is! String || value.isEmpty) continue;
           final file = File(value);
-          if (!await file.exists()) continue;
+          if (!await file.exists()) {
+            throw StateError('فایل وابسته به رکورد $table با شناسه ${row['id']} پیدا نشد؛ پشتیبان ناقص ساخته نشد.');
+          }
           final key = '$table:${row['id']}:$field';
           files[key] = base64Encode(await file.readAsBytes());
           files['$key:ext'] = p.extension(value);
