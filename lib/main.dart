@@ -823,6 +823,9 @@ class _HomeState extends State<Home> {
             final cap=double.tryParse('${current['capital']}')??0;
             final wd=double.tryParse('${current['withdrawn']}')??0;
             final pf=double.tryParse('${current['profit']}')??0;
+            if(kind=='برگشت برداشت'&&value>wd+0.009){
+              throw StateError('مبلغ برگشت از مجموع برداشت بیشتر است');
+            }
             await txn.insert('partner_ledger',{'partnerId':partnerId,'kind':kind,'amount':value,'date':date.text.trim(),'notes':notes.text.trim()});
             await txn.update('partners',{'capital':kind=='سرمایه'?cap+value:cap,'withdrawn':kind=='برداشت'?wd+value:kind=='برگشت برداشت'?wd-value:wd,'profit':kind=='تعدیل مفاد'?pf+value:pf},where:'id=?',whereArgs:[partnerId]);
           });
