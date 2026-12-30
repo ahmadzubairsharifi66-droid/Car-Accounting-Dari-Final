@@ -22,14 +22,14 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 10,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 11,
       onCreate: (d, v) async {
         await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)");
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
         await d.execute('CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, capital REAL, withdrawn REAL, profit REAL)');
         await d.execute("CREATE TABLE partner_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, partnerId INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
         await d.execute("CREATE TABLE car_acquisitions(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
-        await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
+        await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
         await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, direction TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
       },
       onUpgrade: (d, oldVersion, newVersion) async {
@@ -83,6 +83,9 @@ class Store {
         }
         if (oldVersion < 10) {
           await d.execute("ALTER TABLE cars ADD COLUMN buyCurrency TEXT NOT NULL DEFAULT 'AFN'");
+        }
+        if (oldVersion < 11) {
+          await d.execute('ALTER TABLE documents ADD COLUMN dealId INTEGER');
         }
       });
   }
@@ -521,7 +524,13 @@ class _HomeState extends State<Home> {
         ],
         field(dealDate,'تاریخ معامله (YYYY-MM-DD)'),field(person,'طرف معامله'),field(commission,'کمیشن خرید/فروش'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
-        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت'),
+        if(type=='فروش') ...[
+          const Align(alignment:Alignment.centerRight,child:Text('سند فروش موتر',style:TextStyle(fontWeight:FontWeight.bold))),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس سند فروش با دوربین')),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('انتخاب سند فروش از گالری')),
+          if(saleDocumentSourcePath!=null) const Text('سند فروش انتخاب شده است',style:TextStyle(color:Colors.green)),
+        ]
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
@@ -599,6 +608,13 @@ class _HomeState extends State<Home> {
                 'buyDate':dealDate.text.trim()
               },where:'id=?',whereArgs:[d['carId']]);
             }
+            if(type=='فروش' && savedSaleDocumentPath!=null){
+              await txn.insert('documents',{
+                'carId':carId,'dealId':id,'kind':'سند فروش','path':savedSaleDocumentPath,
+                'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                'notes':'سند متصل به معامله فروش #$id'
+              });
+            }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
               if(difference.abs()>0.009){
@@ -652,6 +668,7 @@ class _HomeState extends State<Home> {
       barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
      final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
+    String? saleDocumentSourcePath;
     int? carId=availableCars.isEmpty?null:availableCars.first['id'] as int;
     int? incomingCarId=availableCars.length>1?availableCars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
@@ -696,6 +713,9 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
+          final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
+              ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
+              : null;
           await Store.db.transaction<int>((txn)async{
             if(type=='خرید'){
               final plate=newCarPlate.text.trim();
