@@ -543,7 +543,6 @@ class _HomeState extends State<Home> {
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
             },where:'id=?',whereArgs:[d['id']]);
             final oldIncoming=d['incomingCarId'] as int?;
-            final oldAcquisition=await txn.query('car_acquisitions',where:'dealId=?',whereArgs:[d['id']],limit:1);
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
             final previousOutgoing=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[d['carId']],orderBy:'date DESC,id DESC',limit:1);
             if(previousOutgoing.isNotEmpty){
@@ -673,7 +672,7 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
-          final dealId=await Store.db.transaction<int>((txn)async{
+          await Store.db.transaction<int>((txn)async{
             final id=await txn.insert('deals',{
               'carId':carId,'type':type,'amount':a,'currency':currency,
               'date':dealDate.text.trim(),'rate':r,
