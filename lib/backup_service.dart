@@ -128,6 +128,10 @@ class OfflineBackupService {
         for (final field in fields) {
           final key = '$table:${row['id']}:$field';
           final encoded = sourceFiles[key];
+          final originalPath = row[field];
+          if (originalPath is String && originalPath.isNotEmpty && encoded is! String) {
+            throw FormatException('فایل عکس یا سند رکورد ${row['id']} در پشتیبان موجود نیست؛ بازیابی متوقف شد تا سندی از بین نرود.');
+          }
           if (encoded is String) {
             // Decode during validation, before touching the live database.
             base64Decode(encoded);
