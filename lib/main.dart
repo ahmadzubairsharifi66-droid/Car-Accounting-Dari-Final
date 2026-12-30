@@ -81,6 +81,19 @@ class Store {
         }
       });
   }
+  static Future<String> persistImagePath(String sourcePath, String folder) async {
+    final root = await getDatabasesPath();
+    final targetDir = Directory(p.join(root, folder));
+    await targetDir.create(recursive: true);
+    final extension = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
+    final targetPath = p.join(
+      targetDir.path,
+      '${DateTime.now().microsecondsSinceEpoch}$extension',
+    );
+    final copied = await File(sourcePath).copy(targetPath);
+    return copied.path;
+  }
+
   static Future<List<Map<String,dynamic>>> rows(String table) => db.query(table, orderBy:'id DESC');
 }
 
@@ -296,7 +309,8 @@ class _HomeState extends State<Home> {
           if(source==null)return;
           final x=await ImagePicker().pickImage(source:source,imageQuality:85);
           if(x==null)return;
-          await Store.db.insert('documents',{'carId':c['id'],'kind':kind,'path':x.path,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':''});
+          final savedPath=await Store.persistImagePath(x.path,'car_documents');
+          await Store.db.insert('documents',{'carId':c['id'],'kind':kind,'path':savedPath,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':''});
           if(ctx.mounted)Navigator.pop(ctx);
           await showCar(c);
         },icon:const Icon(Icons.add_a_photo),label:const Text('افزودن سند خرید یا فروش')),
@@ -579,8 +593,9 @@ class _HomeState extends State<Home> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت و نرخ معتبر را وارد کنید')));return;
       }
       final carDate=buyDate.text.trim(),amountAFN=price*exchange;
+      final savedPhoto=photo==null?null:await Store.persistImagePath(photo!,'car_photos');
       await Store.db.transaction((txn)async{
-        final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':exchange,'buyCurrency':buyCurrency,'photo':photo,'notes':notes.text});
+        final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':exchange,'buyCurrency':buyCurrency,'photo':savedPhoto,'notes':notes.text});
         await txn.insert('car_acquisitions',{'carId':carId,'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':amountAFN,'date':carDate,'source':'خرید ابتدایی','notes':'ثبت اولیه موتر'});
       });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
