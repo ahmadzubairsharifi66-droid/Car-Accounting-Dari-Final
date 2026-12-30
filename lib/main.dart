@@ -234,6 +234,18 @@ class _HomeState extends State<Home> {
         }
       }
     }
+    final filesToRemove=<String>[];
+    if(table=='cars'){
+      final carRows=await Store.db.query('cars',columns:['photo'],where:'id=?',whereArgs:[id],limit:1);
+      if(carRows.isNotEmpty && carRows.first['photo'] is String && (carRows.first['photo'] as String).isNotEmpty){
+        filesToRemove.add(carRows.first['photo'] as String);
+      }
+      final documentRows=await Store.db.query('documents',columns:['path'],where:'carId=?',whereArgs:[id]);
+      for(final row in documentRows){
+        final path=row['path'];
+        if(path is String && path.isNotEmpty) filesToRemove.add(path);
+      }
+    }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
         final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
@@ -278,6 +290,14 @@ class _HomeState extends State<Home> {
       }
       await txn.delete(table,where:'id=?',whereArgs:[id]);
     });
+    for(final path in filesToRemove.toSet()){
+      try{
+        final file=File(path);
+        if(await file.exists()) await file.delete();
+      }catch(_){
+        // Database deletion is complete; an inaccessible old image must not block refresh.
+      }
+    }
     await refresh();
   }
   double carRealizedProfit(Map<String,dynamic> car) =>
