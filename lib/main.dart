@@ -214,7 +214,7 @@ class _HomeState extends State<Home> {
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
   Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
-  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}\\n${partnerBalanceLabel(x)}'),onTap:()=>showPartnerLedger(x),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
+  Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('افغانی — سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}\\nدالر — سرمایه: ${x['capitalUsd']??0} | برداشت: ${x['withdrawnUsd']??0} | مفاد: ${x['profitUsd']??0}\\n${partnerBalanceLabel(x)}'),onTap:()=>showPartnerLedger(x),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
   Future<void> delete(String table,int id) async {
     final label=table=='cars'?'موتر':table=='deals'?'معامله':'شریک';
     final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
@@ -799,33 +799,30 @@ class _HomeState extends State<Home> {
   Future<void> showPartnerLedger(Map<String,dynamic> partner) async {
     final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'date DESC,id DESC');
     if(!mounted)return;
-    final summary=calculatePartnerAccountSummary(
-      ledgerEntries:entries,
-      profitAdjustment:double.tryParse('${partner['profit']}')??0,
-    );
+    final afnEntries=entries.where((e)=>(e['currency']??'AFN')=='AFN').toList();
+    final usdEntries=entries.where((e)=>e['currency']=='USD').toList();
+    final afn=calculatePartnerAccountSummary(ledgerEntries:afnEntries,profitAdjustment:double.tryParse('${partner['profit']}')??0);
+    final usd=calculatePartnerAccountSummary(ledgerEntries:usdEntries,profitAdjustment:double.tryParse('${partner['profitUsd']}')??0);
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text('گردش حساب ${partner['name']}'),
       content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text('مجموع سرمایه ثبت‌شده: ${summary.capital.toStringAsFixed(2)} افغانی'),
-        Text('مجموع برداشت ثبت‌شده: ${summary.withdrawals.toStringAsFixed(2)} افغانی'),
-        Text('مفاد/تعدیلات دستی فعلی: ${summary.profit.toStringAsFixed(2)} افغانی'),
-        Text(summary.amountOwed>0?'بدهکاری شریک به حساب: ${summary.amountOwed.toStringAsFixed(2)} افغانی':'مانده حساب شریک: ${summary.amountAvailable.toStringAsFixed(2)} افغانی'),
+        const Text('حساب افغانی (AFN)',style:TextStyle(fontWeight:FontWeight.bold)),
+        Text('سرمایه: ${afn.capital.toStringAsFixed(2)} | برداشت: ${afn.withdrawals.toStringAsFixed(2)}'),
+        Text('مفاد: ${afn.profit.toStringAsFixed(2)}'),
+        Text(afn.amountOwed>0?'بدهکاری شریک: ${afn.amountOwed.toStringAsFixed(2)} AFN':'مانده حساب: ${afn.amountAvailable.toStringAsFixed(2)} AFN'),
+        const Divider(),
+        const Text('حساب دالر (USD)',style:TextStyle(fontWeight:FontWeight.bold)),
+        Text('سرمایه: ${usd.capital.toStringAsFixed(2)} | برداشت: ${usd.withdrawals.toStringAsFixed(2)}'),
+        Text('مفاد: ${usd.profit.toStringAsFixed(2)}'),
+        Text(usd.amountOwed>0?'بدهکاری شریک: ${usd.amountOwed.toStringAsFixed(2)} USD':'مانده حساب: ${usd.amountAvailable.toStringAsFixed(2)} USD'),
         const Divider(),
         if(entries.isEmpty) const Text('هنوز گردش حساب ثبت نشده است.'),
-        ...entries.map((e)=>ListTile(dense:true,title:Text('${e['kind']} | ${e['amount']} افغانی'),subtitle:Text('${e['date']}\n${e['notes']}'))),
+        ...entries.map((e)=>ListTile(dense:true,title:Text('${e['kind']} | ${e['amount']} ${e['currency']??'AFN'}'),subtitle:Text('${e['date']}\\n${e['notes']}'))),
       ]))),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
-        OutlinedButton.icon(
-          onPressed:(){Navigator.pop(ctx);addPartnerEntry(partner);},
-          icon:const Icon(Icons.add_card),
-          label:const Text('ثبت گردش جدید'),
-        ),
-        FilledButton.icon(
-          onPressed:(){Navigator.pop(ctx);editPartner(partner);},
-          icon:const Icon(Icons.edit),
-          label:const Text('اصلاح حساب شریک'),
-        ),
+        OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);addPartnerEntry(partner);},icon:const Icon(Icons.add_card),label:const Text('ثبت گردش جدید')),
+        FilledButton.icon(onPressed:(){Navigator.pop(ctx);editPartner(partner);},icon:const Icon(Icons.edit),label:const Text('اصلاح حساب شریک')),
       ],
     ));
   }
