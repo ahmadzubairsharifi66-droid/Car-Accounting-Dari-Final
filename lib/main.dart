@@ -773,11 +773,50 @@ class _HomeState extends State<Home> {
       ]))),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
+        OutlinedButton.icon(
+          onPressed:(){Navigator.pop(ctx);addPartnerEntry(partner);},
+          icon:const Icon(Icons.add_card),
+          label:const Text('ثبت گردش جدید'),
+        ),
         FilledButton.icon(
           onPressed:(){Navigator.pop(ctx);editPartner(partner);},
           icon:const Icon(Icons.edit),
           label:const Text('اصلاح حساب شریک'),
         ),
+      ],
+    ));
+  }
+  Future<void> addPartnerEntry(Map<String,dynamic> partner) async {
+    String kind='سرمایه';
+    final amount=TextEditingController();
+    final date=TextEditingController(text:intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()));
+    final notes=TextEditingController();
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('ثبت گردش حساب ${partner['name']}'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع گردش'),items:const ['سرمایه','برداشت','برگشت برداشت','تعدیل مفاد'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)kind=v;}),
+        field(amount,'مبلغ افغانی'),field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(notes,'یادداشت'),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final value=double.tryParse(amount.text.trim());
+          if(value==null||!value.isFinite||value<=0||DateTime.tryParse(date.text.trim())==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ مثبت و تاریخ معتبر وارد کنید')));return;}
+          final partnerId=partner['id'] as int;
+          await Store.db.transaction((txn)async{
+            final rows=await txn.query('partners',where:'id=?',whereArgs:[partnerId],limit:1);
+            if(rows.isEmpty)throw StateError('شریک پیدا نشد');
+            final current=rows.first;
+            final cap=double.tryParse('${current['capital']}')??0;
+            final wd=double.tryParse('${current['withdrawn']}')??0;
+            final pf=double.tryParse('${current['profit']}')??0;
+            if(kind=='برگشت برداشت'&&value>wd+0.009)throw StateError('مبلغ برگشت از مجموع برداشت بیشتر است');
+            await txn.insert('partner_ledger',{'partnerId':partnerId,'kind':kind,'amount':value,'date':date.text.trim(),'notes':notes.text.trim()});
+            await txn.update('partners',{'capital':kind=='سرمایه'?cap+value:cap,'withdrawn':kind=='برداشت'?wd+value:kind=='برگشت برداشت'?wd-value:wd,'profit':kind=='تعدیل مفاد'?pf+value:pf},where:'id=?',whereArgs:[partnerId]);
+          });
+          if(ctx.mounted)Navigator.pop(ctx);await refresh();
+          final updated=partners.firstWhere((x)=>x['id']==partnerId);await showPartnerLedger(updated);
+        },child:const Text('ثبت گردش')),
       ],
     ));
   }
