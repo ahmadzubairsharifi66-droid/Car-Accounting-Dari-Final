@@ -942,23 +942,24 @@ class _HomeState extends State<Home> {
         FilledButton(onPressed:()async{
           double? val(TextEditingController c)=>double.tryParse(c.text.trim());
           final a=val(cap),u=val(capU),b=val(wd),v=val(wdU),c=val(pf),w=val(pfU);
-          if(name.text.trim().isEmpty||[a,u,b,v,c,w].any((x)=>x==null||!x.isFinite)||a<0||u<0||b<0||v<0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;}
+          if(name.text.trim().isEmpty||[a,u,b,v,c,w].any((x)=>x==null||!x.isFinite)||a==null||u==null||b==null||v==null||c==null||w==null||a<0||u<0||b<0||v<0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;}
+          final aa=a,uu=u,bb=b,vv=v,cc=c,ww=w;
           final oldA=double.tryParse('${partner['capital']}')??0,oldU=double.tryParse('${partner['capitalUsd']}')??0;
           final oldB=double.tryParse('${partner['withdrawn']}')??0,oldV=double.tryParse('${partner['withdrawnUsd']}')??0;
           final oldC=double.tryParse('${partner['profit']}')??0,oldW=double.tryParse('${partner['profitUsd']}')??0;
           final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
           await Store.db.transaction((txn)async{
-            await txn.update('partners',{'name':name.text.trim(),'capital':a,'capitalUsd':u,'withdrawn':b,'withdrawnUsd':v,'profit':c,'profitUsd':w},where:'id=?',whereArgs:[partner['id']]);
+            await txn.update('partners',{'name':name.text.trim(),'capital':aa,'capitalUsd':uu,'withdrawn':bb,'withdrawnUsd':vv,'profit':cc,'profitUsd':ww},where:'id=?',whereArgs:[partner['id']]);
             Future<void> adjustment(String kind,double delta,String currency,String note)async{
               if(delta.abs()<0.009)return;
               await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':kind,'amount':delta.abs(),'currency':currency,'date':now,'notes':note});
             }
-            await adjustment(a>=oldA?'افزایش سرمایه':'کاهش سرمایه',a-oldA,'AFN','اصلاح مجموع سرمایه');
-            await adjustment(u>=oldU?'افزایش سرمایه':'کاهش سرمایه',u-oldU,'USD','اصلاح مجموع سرمایه');
-            await adjustment(b>=oldB?'برداشت':'برگشت برداشت',b-oldB,'AFN','اصلاح مجموع برداشت');
-            await adjustment(v>=oldV?'برداشت':'برگشت برداشت',v-oldV,'USD','اصلاح مجموع برداشت');
-            await adjustment('تعدیل مفاد',c-oldC,'AFN','اصلاح دستی مفاد');
-            await adjustment('تعدیل مفاد',w-oldW,'USD','اصلاح دستی مفاد');
+            await adjustment(aa>=oldA?'افزایش سرمایه':'کاهش سرمایه',aa-oldA,'AFN','اصلاح مجموع سرمایه');
+            await adjustment(uu>=oldU?'افزایش سرمایه':'کاهش سرمایه',uu-oldU,'USD','اصلاح مجموع سرمایه');
+            await adjustment(bb>=oldB?'برداشت':'برگشت برداشت',bb-oldB,'AFN','اصلاح مجموع برداشت');
+            await adjustment(vv>=oldV?'برداشت':'برگشت برداشت',vv-oldV,'USD','اصلاح مجموع برداشت');
+            await adjustment('تعدیل مفاد',cc-oldC,'AFN','اصلاح دستی مفاد');
+            await adjustment('تعدیل مفاد',ww-oldW,'USD','اصلاح دستی مفاد');
           });
           if(ctx.mounted)Navigator.pop(ctx);await refresh();
         },child:const Text('ذخیره اصلاحات'))
