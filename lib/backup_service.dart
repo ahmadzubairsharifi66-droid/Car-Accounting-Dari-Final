@@ -1,0 +1,153 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+class OfflineBackupService {
+  static const tables = <String>[
+    'cars',
+    'deals',
+    'partners',
+    'partner_ledger',
+    'car_acquisitions',
+    'documents',
+    'barter_settlements',
+  ];
+
+  static Future<File> create(Database db) async {
+    final rows = <String, List<Map<String, Object?>>>{};
+    final files = <String, String>{};
+    for (final table in tables) {
+      final tableRows = await db.query(table);
+      final savedRows = <Map<String, Object?>>[];
+      for (final source in tableRows) {
+        final row = Map<String, Object?>.from(source);
+        final fields = table == 'cars'
+            ? const ['photo']
+            : table == 'documents'
+                ? const ['path']
+                : const <String>[];
+        for (final field in fields) {
+          final value = row[field];
+          if (value is! String || value.isEmpty) continue;
+          final file = File(value);
+          if (!await file.exists()) continue;
+          final key = '$table:${row['id']}:$field';
+          files[key] = base64Encode(await file.readAsBytes());
+          files['$key:ext'] = p.extension(value);
+        }
+        savedRows.add(row);
+      }
+      rows[table] = savedRows;
+    }
+    final payload = jsonEncode({
+      'format': 'car_accounting_dari_backup',
+      'schemaVersion': 10,
+      'createdAt': DateTime.now().toIso8601String(),
+      'tables': rows,
+      'files': files,
+    });
+    final dir = Directory(p.join(Directory.systemTemp.path, 'car_accounting_backup'));
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, 'car-accounting-backup-${DateTime.now().millisecondsSinceEpoch}.json'));
+    await file.writeAsString(payload, flush: true);
+    return file;
+  }
+
+  static Future<void> restore(Database db, String raw) async {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map ||
+        decoded['format'] != 'car_accounting_dari_backup' ||
+        decoded['schemaVersion'] is! int ||
+        (decoded['schemaVersion'] as int) > 10 ||
+        decoded['tables'] is! Map ||
+        decoded['files'] is! Map) {
+      throw const FormatException('فایل پشتیبان معتبر نیست');
+    }
+    final sourceTables = decoded['tables'] as Map;
+    final sourceFiles = decoded['files'] as Map;
+    final restored = <String, List<Map<String, Object?>>>{};
+    for (final table in tables) {
+      final sourceRows = sourceTables[table];
+      if (sourceRows is! List) throw FormatException('جدول $table موجود نیست');
+      final rows = <Map<String, Object?>>[];
+      for (final item in sourceRows) {
+        if (item is! Map || item['id'] is! int) {
+          throw const FormatException('ردیف اطلاعات خراب است');
+        }
+        final row = Map<String, Object?>.from(item);
+        final fields = table == 'cars'
+            ? const ['photo']
+            : table == 'documents'
+                ? const ['path']
+                : const <String>[];
+        for (final field in fields) {
+          final key = '$table:${row['id']}:$field';
+          final encoded = sourceFiles[key];
+          if (encoded is String) {
+            // Decode during validation, before touching the live database.
+            base64Decode(encoded);
+          } else if (table == 'documents') {
+            row[field] = '';
+          } else {
+            row[field] = null;
+          }
+        }
+        rows.add(row);
+      }
+      restored[table] = rows;
+    }
+
+    final writtenFiles = <File>[];
+    try {
+      for (final table in tables) {
+        for (final row in restored[table]!) {
+          final fields = table == 'cars'
+              ? const ['photo']
+              : table == 'documents'
+                  ? const ['path']
+                  : const <String>[];
+          for (final field in fields) {
+            final key = '$table:${row['id']}:$field';
+            final encoded = sourceFiles[key];
+            if (encoded is! String) continue;
+            final extension = sourceFiles['$key:ext'] is String
+                ? sourceFiles['$key:ext'] as String
+                : '.jpg';
+            if (extension.contains('/') || extension.contains('\\')) {
+              throw const FormatException('پسوند فایل نامعتبر است');
+            }
+            final folder = table == 'cars' ? 'car_photos' : 'car_documents';
+            final dir = Directory(p.join(await getDatabasesPath(), folder));
+            await dir.create(recursive: true);
+            final file = File(p.join(
+              dir.path,
+              'restored-${DateTime.now().microsecondsSinceEpoch}-${row['id']}-${writtenFiles.length}$extension',
+            ));
+            await file.writeAsBytes(base64Decode(encoded), flush: true);
+            writtenFiles.add(file);
+            row[field] = file.path;
+          }
+        }
+      }
+      await db.transaction((txn) async {
+        for (final table in tables.reversed) {
+          await txn.delete(table);
+        }
+        for (final table in tables) {
+          for (final row in restored[table]!) {
+            await txn.insert(table, row, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        }
+      });
+    } catch (_) {
+      for (final file in writtenFiles) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+}
