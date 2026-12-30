@@ -86,7 +86,7 @@ class OfflineBackupService {
     }
     final payload = jsonEncode({
       'format': 'car_accounting_dari_backup',
-      'schemaVersion': 11,
+      'schemaVersion': 12,
       'createdAt': DateTime.now().toIso8601String(),
       'tables': rows,
       'files': files,
@@ -103,7 +103,7 @@ class OfflineBackupService {
     if (decoded is! Map ||
         decoded['format'] != 'car_accounting_dari_backup' ||
         decoded['schemaVersion'] is! int ||
-        (decoded['schemaVersion'] as int) > 11 ||
+        (decoded['schemaVersion'] as int) > 12 ||
         decoded['tables'] is! Map ||
         decoded['files'] is! Map) {
       throw const FormatException('فایل پشتیبان معتبر نیست');
