@@ -4,6 +4,47 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
+  final required = OfflineBackupService.tables;
+  for (final table in required) {
+    if (!tables.containsKey(table)) throw FormatException('جدول $table موجود نیست');
+  }
+  Set<int> ids(String table) {
+    final result = <int>{};
+    for (final row in tables[table]!) {
+      final id = row['id'];
+      if (id is! int || !result.add(id)) {
+        throw FormatException('شناسه تکراری یا نامعتبر در جدول $table');
+      }
+    }
+    return result;
+  }
+  final carIds = ids('cars');
+  final dealIds = ids('deals');
+  final partnerIds = ids('partners');
+  ids('partner_ledger');
+  ids('car_acquisitions');
+  ids('documents');
+  ids('barter_settlements');
+
+  void requireReference(String table, String field, Set<int> allowed, {bool nullable = false}) {
+    for (final row in tables[table]!) {
+      final value = row[field];
+      if (nullable && value == null) continue;
+      if (value is! int || !allowed.contains(value)) {
+        throw FormatException('ارجاع نامعتبر $table.$field');
+      }
+    }
+  }
+  requireReference('deals', 'carId', carIds);
+  requireReference('deals', 'incomingCarId', carIds, nullable: true);
+  requireReference('partner_ledger', 'partnerId', partnerIds);
+  requireReference('car_acquisitions', 'carId', carIds);
+  requireReference('car_acquisitions', 'dealId', dealIds, nullable: true);
+  requireReference('documents', 'carId', carIds);
+  requireReference('barter_settlements', 'dealId', dealIds);
+}
+
 class OfflineBackupService {
   static const tables = <String>[
     'cars',
@@ -98,6 +139,7 @@ class OfflineBackupService {
       }
       restored[table] = rows;
     }
+    validateBackupTables(restored);
 
     final writtenFiles = <File>[];
     try {
