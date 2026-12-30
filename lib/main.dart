@@ -673,28 +673,45 @@ class _HomeState extends State<Home> {
     },child:const Text('ذخیره'))])));
   }
   Future<void> addDeal() async {
-    if(cars.isEmpty){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا موتر را ثبت کنید؛ هر معامله باید به یک موتر مشخص وصل باشد')));
-      return;
-    }
     final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),
+      newCarName=TextEditingController(),newCarPlate=TextEditingController(),
       commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),
       transport=TextEditingController(text:'0'),transportFrom=TextEditingController(),
       transportTo=TextEditingController(),transportProvider=TextEditingController(),
       incomingAmount=TextEditingController(text:'0'),incomingRate=TextEditingController(text:'1'),
       barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
-     final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
-    int? carId=cars.isEmpty?null:cars.first['id'];
-    int? incomingCarId=cars.length>1?cars[1]['id'] as int:null;
+    // -1 means create a new vehicle directly from the purchase transaction.
+    int? carId=-1;
+    int? incomingCarId=cars.length>1?cars[1]['id'] as int:(cars.isNotEmpty?cars.first['id'] as int:null);
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('ثبت معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
-        DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر واگذار‌شده'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=cars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
-        field(amount,'ارزش موتر واگذار‌شده'),
-        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
-        field(rate,'نرخ ارز موتر واگذار‌شده'),
+        DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set((){
+          type=v!;
+          if(type=='خرید'){carId=-1;}
+          else{carId=cars.isEmpty?null:cars.first['id'] as int;}
+          if(incomingCarId==carId){final alternatives=cars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}
+        })),
+        DropdownButtonFormField<int>(
+          value:carId,
+          decoration:InputDecoration(labelText:type=='خرید'?'موتر خریداری‌شده':'موتر معامله'),
+          items:[
+            if(type=='خرید') const DropdownMenuItem<int>(value:-1,child:Text('ثبت موتر جدید')),
+            ...cars.map((c)=>DropdownMenuItem<int>(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}')))
+          ],
+          onChanged:(v)=>set(()=>carId=v),
+        ),
+        if(type=='خرید' && carId==-1) ...[
+          field(newCarName,'نام/مدل موتر جدید'),
+          field(newCarPlate,'نمبر پلیت موتر جدید'),
+        ],
+        if(type!='خرید' && cars.isEmpty)
+          const Padding(padding:EdgeInsets.all(8),child:Text('برای فروش یا مالچه، ابتدا موتر را در بخش موترها ثبت کنید.')),
+        field(amount,type=='خرید'?'قیمت خرید موتر':'ارزش موتر واگذار‌شده'),
+        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+        field(rate,'نرخ ارز به افغانی'),
         if(type=='مالچه/تبدیلی') ...[
           DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (باید متفاوت باشد)'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
           field(incomingAmount,'ارزش موتر دریافتی'),
@@ -717,6 +734,12 @@ class _HomeState extends State<Home> {
           if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
+          if(type=='خرید' && carId==-1 && newCarName.text.trim().isEmpty){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام/مدل موتر جدید را وارد کنید')));return;
+          }
+          if((type=='فروش'||type=='مالچه/تبدیلی')&&(carId==null||carId!<0||!cars.any((c)=>c['id']==carId))){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای فروش یا مالچه، موتر موجود را انتخاب کنید')));return;
+          }
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
@@ -725,8 +748,14 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
           await Store.db.transaction<int>((txn)async{
+            int actualCarId;
+            if(type=='خرید' && carId==-1){
+              actualCarId=await txn.insert('cars',{'name':newCarName.text.trim(),'plate':newCarPlate.text.trim(),'buy':0,'buyDate':'','buyRate':r,'buyCurrency':currency,'photo':null,'notes':'ثبت‌شده از فورم معاملات'});
+            }else{
+              actualCarId=carId!;
+            }
             final id=await txn.insert('deals',{
-              'carId':carId,'type':type,'amount':a,'currency':currency,
+              'carId':actualCarId,'type':type,'amount':a,'currency':currency,
               'date':dealDate.text.trim(),'rate':r,
               'person':person.text,'commission':co,'repair':re,'transport':tr,
               'transportFrom':transportFrom.text,'transportTo':transportTo.text,
@@ -742,7 +771,7 @@ class _HomeState extends State<Home> {
             if(type=='خرید'){
               final totalPurchase=a+co+re+tr;
               await txn.insert('car_acquisitions',{
-                'carId':carId,'dealId':id,'amount':totalPurchase,
+                'carId':actualCarId,'dealId':id,'amount':totalPurchase,
                 'currency':currency,'rate':r,'amountAFN':totalPurchase*r,
                 'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
                 'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #$id'
@@ -750,7 +779,7 @@ class _HomeState extends State<Home> {
               await txn.update('cars',{
                 'buy':totalPurchase,'buyRate':r,'buyCurrency':currency,
                 'buyDate':dealDate.text.trim()
-              },where:'id=?',whereArgs:[carId]);
+              },where:'id=?',whereArgs:[actualCarId]);
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
               await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
@@ -913,7 +942,7 @@ class _HomeState extends State<Home> {
         FilledButton(onPressed:()async{
           double? val(TextEditingController c)=>double.tryParse(c.text.trim());
           final a=val(cap),u=val(capU),b=val(wd),v=val(wdU),c=val(pf),w=val(pfU);
-          if(name.text.trim().isEmpty||[a,u,b,v,c,w].any((x)=>x==null||!x.isFinite)||a!<0||u!<0||b!<0||v!<0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;}
+          if(name.text.trim().isEmpty||[a,u,b,v,c,w].any((x)=>x==null||!x.isFinite)||a<0||u<0||b<0||v<0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;}
           final oldA=double.tryParse('${partner['capital']}')??0,oldU=double.tryParse('${partner['capitalUsd']}')??0;
           final oldB=double.tryParse('${partner['withdrawn']}')??0,oldV=double.tryParse('${partner['withdrawnUsd']}')??0;
           final oldC=double.tryParse('${partner['profit']}')??0,oldW=double.tryParse('${partner['profitUsd']}')??0;
@@ -924,12 +953,12 @@ class _HomeState extends State<Home> {
               if(delta.abs()<0.009)return;
               await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':kind,'amount':delta.abs(),'currency':currency,'date':now,'notes':note});
             }
-            await adjustment(a!>=oldA?'افزایش سرمایه':'کاهش سرمایه',a!-oldA,'AFN','اصلاح مجموع سرمایه');
-            await adjustment(u!>=oldU?'افزایش سرمایه':'کاهش سرمایه',u!-oldU,'USD','اصلاح مجموع سرمایه');
-            await adjustment(b!>=oldB?'برداشت':'برگشت برداشت',b!-oldB,'AFN','اصلاح مجموع برداشت');
-            await adjustment(v!>=oldV?'برداشت':'برگشت برداشت',v!-oldV,'USD','اصلاح مجموع برداشت');
-            await adjustment('تعدیل مفاد',c!-oldC,'AFN','اصلاح دستی مفاد');
-            await adjustment('تعدیل مفاد',w!-oldW,'USD','اصلاح دستی مفاد');
+            await adjustment(a>=oldA?'افزایش سرمایه':'کاهش سرمایه',a-oldA,'AFN','اصلاح مجموع سرمایه');
+            await adjustment(u>=oldU?'افزایش سرمایه':'کاهش سرمایه',u-oldU,'USD','اصلاح مجموع سرمایه');
+            await adjustment(b>=oldB?'برداشت':'برگشت برداشت',b-oldB,'AFN','اصلاح مجموع برداشت');
+            await adjustment(v>=oldV?'برداشت':'برگشت برداشت',v-oldV,'USD','اصلاح مجموع برداشت');
+            await adjustment('تعدیل مفاد',c-oldC,'AFN','اصلاح دستی مفاد');
+            await adjustment('تعدیل مفاد',w-oldW,'USD','اصلاح دستی مفاد');
           });
           if(ctx.mounted)Navigator.pop(ctx);await refresh();
         },child:const Text('ذخیره اصلاحات'))
