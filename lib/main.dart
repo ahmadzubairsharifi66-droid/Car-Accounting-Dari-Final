@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'accounting_math.dart';
+import 'barter_accounting.dart';
 import 'partner_accounting.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
@@ -388,11 +389,19 @@ class _HomeState extends State<Home> {
         : <Map<String,dynamic>>[];
     final outgoingAFN=(double.tryParse('${d['amount']}')??0)*(double.tryParse('${d['rate']}')??1);
     final incomingAFN=(double.tryParse('${d['barterIncomingAmount']}')??0)*(double.tryParse('${d['barterIncomingRate']}')??1);
-    final barterDifference=outgoingAFN-incomingAFN;
-    final barterDifferenceLabel=barterDifference>0?'طرف معامله باید به ما بپردازد':barterDifference<0?'ما باید به طرف معامله بپردازیم':'تفاوت نقدی ندارد';
-    final settlementDirection=barterDifference>=0?'دریافت':'پرداخت';
-    final settled=settlements.where((x)=>x['direction']==settlementDirection).fold<double>(0,(sum,x)=>sum+(double.tryParse('${x['amountAFN']}')??0));
-    final remaining=(barterDifference.abs()-settled).clamp(0.0,double.infinity);
+    final settlementSummary=calculateBarterSettlementSummary(
+      outgoingAFN:outgoingAFN,
+      incomingAFN:incomingAFN,
+      settlements:settlements,
+    );
+    final barterDifference=settlementSummary.differenceAFN;
+    final barterDifferenceLabel=settlementSummary.direction=='دریافت'
+        ?'طرف معامله باید به ما بپردازد'
+        :settlementSummary.direction=='پرداخت'
+            ?'ما باید به طرف معامله بپردازیم'
+            :'تفاوت نقدی ندارد';
+    final settled=settlementSummary.settledAFN;
+    final remaining=settlementSummary.remainingAFN;
 
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:Text(d['type'] ?? 'معامله'),
@@ -447,10 +456,13 @@ class _HomeState extends State<Home> {
           }
           final outgoing=(double.tryParse('${deal['amount']}')??0)*(double.tryParse('${deal['rate']}')??1);
           final incoming=(double.tryParse('${deal['barterIncomingAmount']}')??0)*(double.tryParse('${deal['barterIncomingRate']}')??1);
-          final direction=outgoing-incoming>=0?'دریافت':'پرداخت';
+          final direction=barterDirection(outgoing-incoming);
           final existing=await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[deal['id']]);
-          final already=existing.where((x)=>x['direction']==direction).fold<double>(0,(sum,x)=>sum+(double.tryParse('${x['amountAFN']}')??0));
-          final currentRemaining=(outgoing-incoming).abs()-already;
+          final currentRemaining=calculateBarterSettlementSummary(
+            outgoingAFN:outgoing,
+            incomingAFN:incoming,
+            settlements:existing,
+          ).remainingAFN;
           if(value>currentRemaining+0.009){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این مبلغ از باقی‌مانده فعلی بیشتر است؛ دوباره بررسی کنید')));return;
           }
