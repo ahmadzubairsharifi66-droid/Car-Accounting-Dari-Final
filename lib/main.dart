@@ -506,6 +506,19 @@ class _HomeState extends State<Home> {
                 await txn.update('cars',{'buy':latest['amount'],'buyRate':latest['rate'],'buyCurrency':latest['currency'],'buyDate':latest['date']},where:'id=?',whereArgs:[incomingCarId]);
               }
             }
+            if(type=='خرید'){
+              final totalPurchaseCostAFN=(a+co+re+tr)*r;
+              await txn.insert('car_acquisitions',{
+                'carId':carId,'dealId':id,'amount':a+co+re+tr,
+                'currency':currency,'rate':r,'amountAFN':totalPurchaseCostAFN,
+                'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
+                'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #$id'
+              });
+              await txn.update('cars',{
+                'buy':a+co+re+tr,'buyRate':r,'buyCurrency':currency,
+                'buyDate':dealDate.text.trim()
+              },where:'id=?',whereArgs:[carId]);
+            }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
               if(difference.abs()>0.009){
