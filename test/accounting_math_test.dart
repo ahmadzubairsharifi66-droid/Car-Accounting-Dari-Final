@@ -55,5 +55,46 @@ void main() {
       // 100 profit on the barter, then 100 on selling the received car.
       expect(profit, 200);
     });
+
+    test('reports a loss when sale proceeds are below acquisition cost and expenses', () {
+      final loss = calculateRealizedCarProfit(
+        car: {'id': 5, 'buy': 1000, 'buyRate': 1},
+        deals: [
+          {'id': 30, 'carId': 5, 'type': 'فروش', 'date': '2026-12-25',
+           'amount': 900, 'rate': 1, 'commission': 20, 'repair': 10, 'transport': 5},
+        ],
+        acquisitions: [
+          {'id': 6, 'carId': 5, 'dealId': null, 'date': '2026-12-01', 'amountAFN': 1000},
+        ],
+      );
+      expect(loss, -135);
+    });
+
+    test('uses the car purchase fields when no acquisition ledger row exists', () {
+      final profit = calculateRealizedCarProfit(
+        car: {'id': 6, 'buy': 1000, 'buyRate': 2},
+        deals: [
+          {'id': 31, 'carId': 6, 'type': 'فروش', 'date': '2026-12-26',
+           'amount': 1200, 'rate': 2, 'commission': 0, 'repair': 0, 'transport': 0},
+        ],
+        acquisitions: [],
+      );
+      expect(profit, 400);
+    });
+
+    test('does not apply a future acquisition to an earlier sale', () {
+      final profit = calculateRealizedCarProfit(
+        car: {'id': 7, 'buy': 500, 'buyRate': 1},
+        deals: [
+          {'id': 32, 'carId': 7, 'type': 'فروش', 'date': '2026-12-10',
+           'amount': 700, 'rate': 1, 'commission': 0, 'repair': 0, 'transport': 0},
+        ],
+        acquisitions: [
+          {'id': 7, 'carId': 7, 'dealId': null, 'date': '2026-12-01', 'amountAFN': 500},
+          {'id': 8, 'carId': 7, 'dealId': 33, 'date': '2026-12-20', 'amountAFN': 900},
+        ],
+      );
+      expect(profit, 200);
+    });
   });
 }
