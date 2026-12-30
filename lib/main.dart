@@ -662,7 +662,6 @@ class _HomeState extends State<Home> {
      final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
     String? saleDocumentSourcePath;
-    String? saleDocumentSourcePath;
     int? carId=availableCars.isEmpty?null:availableCars.first['id'] as int;
     int? incomingCarId=availableCars.length>1?availableCars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
@@ -713,9 +712,6 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
-          final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
-              ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
-              : null;
           final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
               ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
               : null;
