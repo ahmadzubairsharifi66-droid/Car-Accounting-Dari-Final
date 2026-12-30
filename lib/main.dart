@@ -112,19 +112,19 @@ class CarApp extends StatelessWidget {
     theme:ThemeData(
       useMaterial3:true,
       colorScheme:ColorScheme.fromSeed(
-        seedColor:const Color(0xff176B68),
+        seedColor:const Color(0xff6D3FD1),
         brightness:Brightness.light,
         surface:const Color(0xffFFFFFF),
       ).copyWith(
-        primary:const Color(0xff173B57),
+        primary:const Color(0xff39206F),
         onPrimary:const Color(0xffFFFFFF),
-        secondary:const Color(0xff2D817A),
+        secondary:const Color(0xffE08B35),
         onSecondary:const Color(0xffFFFFFF),
         surface:const Color(0xffFFFFFF),
         onSurface:const Color(0xff243746),
         outline:const Color(0xffD8E1E7),
       ),
-      scaffoldBackgroundColor:const Color(0xffF3F6F8),
+      scaffoldBackgroundColor:const Color(0xffF2EFF9),
       cardTheme:const CardThemeData(
         color:Color(0xffFFFFFF),
         elevation:1,
@@ -136,18 +136,18 @@ class CarApp extends StatelessWidget {
         ),
       ),
       appBarTheme:const AppBarTheme(
-        backgroundColor:Color(0xff173B57),
+        backgroundColor:Color(0xff39206F),
         foregroundColor:Color(0xffFFFFFF),
         elevation:0,
         centerTitle:true,
       ),
       navigationBarTheme:const NavigationBarThemeData(
         backgroundColor:Color(0xffFFFFFF),
-        indicatorColor:Color(0xffDCEDEA),
+        indicatorColor:Color(0xffE9DFFF),
         elevation:2,
       ),
       floatingActionButtonTheme:const FloatingActionButtonThemeData(
-        backgroundColor:Color(0xff176B68),
+        backgroundColor:Color(0xff6D3FD1),
         foregroundColor:Color(0xffFFFFFF),
       ),
       dialogTheme:const DialogThemeData(
@@ -170,7 +170,7 @@ class CarApp extends StatelessWidget {
         ),
         focusedBorder:OutlineInputBorder(
           borderRadius:BorderRadius.all(Radius.circular(12)),
-          borderSide:BorderSide(color:Color(0xff176B68),width:1.6),
+          borderSide:BorderSide(color:Color(0xff6D3FD1),width:1.8),
         ),
       ),
       fontFamily:'Arial',
@@ -195,6 +195,17 @@ class _HomeState extends State<Home> {
         NavigationDestination(icon:Icon(Icons.people),label:'شرکا')]));
   }
   Widget dashboard()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff39206F),Color(0xff7650C8),Color(0xffD17BCB)],begin:Alignment.topRight,end:Alignment.bottomLeft),borderRadius:BorderRadius.circular(22),boxShadow:const [BoxShadow(color:Color(0x332F185F),blurRadius:16,offset:Offset(0,7))]),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('خوش آمدید',style:TextStyle(color:Colors.white70,fontSize:14)),SizedBox(height:6),Text('مدیریت هوشمند موترفروشی',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),SizedBox(height:4),Text('تمام معاملات و حساب‌ها در یک نگاه',style:TextStyle(color:Colors.white70))])),
+    const SizedBox(height:18),
+    const Text('دسترسی سریع',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+    const SizedBox(height:10),
+    GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:12,crossAxisSpacing:12,childAspectRatio:1.65,children:[
+      _dashboardTile('خانه',Icons.home_rounded,Color(0xff6D3FD1),()=>setState(()=>tab=0)),
+      _dashboardTile('موترها',Icons.directions_car_filled_rounded,Color(0xff087F8C),()=>setState(()=>tab=1)),
+      _dashboardTile('معاملات',Icons.receipt_long_rounded,Color(0xffD47A24),()=>setState(()=>tab=2)),
+      _dashboardTile('شرکا',Icons.groups_rounded,Color(0xffC34F83),()=>setState(()=>tab=3)),
+    ]),
+    const SizedBox(height:18),
     const Text('خلاصه حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
     Wrap(spacing:8,runSpacing:8,children:[
       OutlinedButton.icon(onPressed:exportBackup,icon:const Icon(Icons.backup),label:const Text('پشتیبان‌گیری')),
@@ -205,7 +216,8 @@ class _HomeState extends State<Home> {
     const SizedBox(height:18),const Text('آخرین معاملات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
     ...deals.take(8).map((d)=>ListTile(leading:const Icon(Icons.receipt),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ: ${d['rate']}')))
   ]));
-  double sum(String key)=>partners.fold(0.0,(a,b)=>a+(double.tryParse('${b[key]}')??0));
+  Widget _dashboardTile(String label,IconData icon,Color color,VoidCallback onTap)=>Material(color:color,borderRadius:BorderRadius.circular(18),elevation:4,shadowColor:color.withOpacity(.28),child:InkWell(borderRadius:BorderRadius.circular(18),onTap:onTap,child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:12),child:Row(children:[Container(width:42,height:42,decoration:BoxDecoration(color:Colors.white.withOpacity(.20),borderRadius:BorderRadius.circular(13)),child:Icon(icon,color:Colors.white,size:25)),const SizedBox(width:10),Expanded(child:Text(label,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),const Icon(Icons.arrow_back_ios_new,color:Colors.white70,size:14)]))));
+    double sum(String key)=>partners.fold(0.0,(a,b)=>a+(double.tryParse('${b[key]}')??0));
   double partnerBalance(Map<String,dynamic> p)=>(double.tryParse('${p['capital']}')??0)+(double.tryParse('${p['profit']}')??0)-(double.tryParse('${p['withdrawn']}')??0);
   String partnerBalanceLabel(Map<String,dynamic> p){final b=partnerBalance(p);return b<0?'بدهی شریک به حساب: ${b.abs().toStringAsFixed(2)}':'مانده سهم شریک: ${b.toStringAsFixed(2)}';}
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
