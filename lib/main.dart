@@ -134,15 +134,15 @@ class CarApp extends StatelessWidget {
         onSurface:const Color(0xff243746),
         outline:const Color(0xffD8E1E7),
       ),
-      scaffoldBackgroundColor:const Color(0xffF3F6F8),
+      scaffoldBackgroundColor:const Color(0xffEAF1F7),
       cardTheme:const CardThemeData(
         color:Color(0xffFFFFFF),
         elevation:1,
-        shadowColor:Color(0x140F2B3D),
+        shadowColor:Color(0x1A173B57),
         margin:EdgeInsets.symmetric(vertical:6,horizontal:2),
         shape:RoundedRectangleBorder(
           borderRadius:BorderRadius.all(Radius.circular(16)),
-          side:BorderSide(color:Color(0xffE4EBEF),width:0.7),
+          side:BorderSide(color:Color(0xffDCE6EE),width:0.8),
         ),
       ),
       appBarTheme:const AppBarTheme(
@@ -169,7 +169,7 @@ class CarApp extends StatelessWidget {
       ),
       inputDecorationTheme:const InputDecorationTheme(
         filled:true,
-        fillColor:Color(0xffF8FAFB),
+        fillColor:Color(0xffF7FAFD),
         border:OutlineInputBorder(
           borderRadius:BorderRadius.all(Radius.circular(12)),
           borderSide:BorderSide(color:Color(0xffD8E1E7)),
