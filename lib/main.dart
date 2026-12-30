@@ -184,7 +184,7 @@ class _HomeState extends State<Home> {
     final pages=[dashboard(),carPage(),dealPage(),partnerPage()];
     return Scaffold(appBar:AppBar(title:const Text('حسابداری موترفروشی'),centerTitle:true),
       body:pages[tab],
-      floatingActionButton: tab==1 ? FloatingActionButton.extended(onPressed:addCar,icon:const Icon(Icons.add),label:const Text('ثبت موتر')) : tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : null,
+      floatingActionButton: tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : null,
       bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const [
         NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),
         NavigationDestination(icon:Icon(Icons.directions_car),label:'موترها'),
@@ -641,10 +641,9 @@ class _HomeState extends State<Home> {
     },child:const Text('ذخیره'))])));
   }
   Future<void> addDeal() async {
-    if(cars.isEmpty){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا موتر را ثبت کنید؛ هر معامله باید به یک موتر مشخص وصل باشد')));
-      return;
-    }
+    final unavailableCarIds=deals.where((d)=>d['type']=='فروش'||d['type']=='مالچه/تبدیلی').map((d)=>d['carId']).whereType<int>().toSet();
+    final availableCars=cars.where((c)=>!unavailableCarIds.contains(c['id'])).toList();
+    final newCarName=TextEditingController(),newCarPlate=TextEditingController();
     final amount=TextEditingController(),rate=TextEditingController(text:'1'),person=TextEditingController(),
       commission=TextEditingController(text:'0'),repair=TextEditingController(text:'0'),
       transport=TextEditingController(text:'0'),transportFrom=TextEditingController(),
@@ -653,18 +652,21 @@ class _HomeState extends State<Home> {
       barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
      final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
-    int? carId=cars.isEmpty?null:cars.first['id'];
-    int? incomingCarId=cars.length>1?cars[1]['id'] as int:null;
+    int? carId=availableCars.isEmpty?null:availableCars.first['id'] as int;
+    int? incomingCarId=availableCars.length>1?availableCars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:const Text('ثبت معامله'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع معامله'),items:['خرید','فروش','مالچه/تبدیلی'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>type=v!)),
-        DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر واگذار‌شده'),items:cars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text(c['name']))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=cars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
+        if(type=='خرید') ...[
+          const Align(alignment:Alignment.centerRight,child:Text('مشخصات موتر خریداری‌شده',style:TextStyle(fontWeight:FontWeight.bold))),
+          field(newCarName,'نام/مدل موتر جدید'),field(newCarPlate,'نمبر پلیت موتر جدید'),
+        ] else DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر مورد معامله'),items:availableCars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=availableCars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
         field(amount,'ارزش موتر واگذار‌شده'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز موتر واگذار‌شده'),
         if(type=='مالچه/تبدیلی') ...[
-          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (باید متفاوت باشد)'),items:cars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
+          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (باید متفاوت باشد)'),items:availableCars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
           field(incomingRate,'نرخ ارز موتر دریافتی'),
@@ -685,6 +687,8 @@ class _HomeState extends State<Home> {
           if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
+          if(type=='خرید' && newCarName.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام/مدل موتر خریداری‌شده را وارد کنید')));return;}
+          if(type!='خرید' && carId==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای این معامله یک موتر موجود انتخاب کنید')));return;}
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==carId)){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای مالچه دو موتر ثبت‌شده و متفاوت را انتخاب کنید')));return;
           }
@@ -693,6 +697,19 @@ class _HomeState extends State<Home> {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
           await Store.db.transaction<int>((txn)async{
+            if(type=='خرید'){
+              final plate=newCarPlate.text.trim();
+              if(plate.isNotEmpty){
+                final duplicate=await txn.query('cars',where:'LOWER(TRIM(COALESCE(plate,\'\')))=LOWER(?)',whereArgs:[plate],limit:1);
+                if(duplicate.isNotEmpty)throw StateError('این نمبر پلیت قبلاً ثبت شده است');
+              }
+              carId=await txn.insert('cars',{'name':newCarName.text.trim(),'plate':plate,'buy':a+co+re+tr,'buyDate':dealDate.text.trim(),'buyRate':r,'buyCurrency':currency,'photo':null,'notes':'ایجاد خودکار از معامله خرید'});
+            }
+            if(carId==null)throw StateError('موتر انتخاب نشده است');
+            if(type!='خرید'){
+              final priorSales=await txn.query('deals',where:'carId=? AND (type=? OR type=?)',whereArgs:[carId,'فروش','مالچه/تبدیلی'],limit:1);
+              if(priorSales.isNotEmpty)throw StateError('این موتر قبلاً فروخته یا در مالچه واگذار شده است');
+            }
             final id=await txn.insert('deals',{
               'carId':carId,'type':type,'amount':a,'currency':currency,
               'date':dealDate.text.trim(),'rate':r,
