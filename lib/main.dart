@@ -247,6 +247,10 @@ class _HomeState extends State<Home> {
       }
     }
     final filesToRemove=<String>[];
+    if(table=='deals'){
+      final dealDocs=await Store.db.query('documents',columns:['path'],where:'dealId=?',whereArgs:[id]);
+      for(final row in dealDocs){final path=row['path'];if(path is String && path.isNotEmpty)filesToRemove.add(path);}
+    }
     if(table=='cars'){
       final carRows=await Store.db.query('cars',columns:['photo'],where:'id=?',whereArgs:[id],limit:1);
       if(carRows.isNotEmpty && carRows.first['photo'] is String && (carRows.first['photo'] as String).isNotEmpty){
@@ -260,6 +264,7 @@ class _HomeState extends State<Home> {
     }
     await Store.db.transaction((txn) async {
       if(table=='deals'){
+        await txn.delete('documents',where:'dealId=?',whereArgs:[id]);
         final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
         if(linkedDeal.isNotEmpty){
           final outgoing=linkedDeal.first['carId'] as int?;
@@ -395,6 +400,7 @@ class _HomeState extends State<Home> {
       final incomingCarRows=await Store.db.query('cars',where:'id=?',whereArgs:[d['incomingCarId']],limit:1);
       if(incomingCarRows.isNotEmpty) incomingCarName='${incomingCarRows.first['name']} | ${incomingCarRows.first['plate'] ?? '-'}';
     }
+    final dealDocuments=await Store.db.query('documents',where:'dealId=?',whereArgs:[d['id']],orderBy:'id DESC');
     final settlements=d['type']=='مالچه/تبدیلی'
         ? await Store.db.query('barter_settlements',where:'dealId=?',whereArgs:[d['id']],orderBy:'id ASC')
         : <Map<String,dynamic>>[];
@@ -438,6 +444,11 @@ class _HomeState extends State<Home> {
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
         'مقصد انتقال: ${d['transportTo'] ?? '-'}\n'
         'انتقال‌دهنده: ${d['transportProvider'] ?? '-'}\nیادداشت: ${d['notes']}')),
+      if(dealDocuments.isNotEmpty) ...[
+        const SizedBox(height:10),
+        const Text('اسناد ضمیمه معامله',style:TextStyle(fontWeight:FontWeight.bold)),
+        ...dealDocuments.map((doc)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text('${doc['kind']}'),subtitle:Text('${doc['createdAt']}'),onTap:(){final path=doc['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
+      ],
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
         if(d['type']=='مالچه/تبدیلی' && remaining>0.009)
