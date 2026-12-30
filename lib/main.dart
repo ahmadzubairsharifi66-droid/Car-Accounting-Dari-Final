@@ -753,19 +753,48 @@ class _HomeState extends State<Home> {
       ])));
   }
   Future<void> addPartner() async {
-    final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت شریک'),content:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
-      final cap=double.tryParse(capital.text),wd=double.tryParse(withdraw.text),pf=double.tryParse(profit.text);
-      if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید')));return;
-      }
-      final partnerId=await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
-      final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
-      if(cap>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'سرمایه','amount':cap,'date':now,'notes':'سرمایه ابتدایی'});
-      if(wd>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'برداشت','amount':wd,'date':now,'notes':'برداشت ابتدایی'});
-      if(pf!=0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'تعدیل مفاد','amount':pf,'date':now,'notes':'مفاد ابتدایی دستی؛ نه محاسبه خودکار'});
-      if(ctx.mounted)Navigator.pop(ctx);await refresh();
-    },child:const Text('ذخیره'))]));
+    final name=TextEditingController();
+    final capA=TextEditingController(text:'0'),capU=TextEditingController(text:'0');
+    final wdA=TextEditingController(text:'0'),wdU=TextEditingController(text:'0');
+    final pfA=TextEditingController(text:'0'),pfU=TextEditingController(text:'0');
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ثبت شریک'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام شریک'),
+        const Align(alignment:Alignment.centerRight,child:Text('سرمایه اولیه')),
+        field(capA,'سرمایه به افغانی'),field(capU,'سرمایه به دالر (USD)'),
+        const Align(alignment:Alignment.centerRight,child:Text('برداشت اولیه (اختیاری)')),
+        field(wdA,'برداشت به افغانی'),field(wdU,'برداشت به دالر (USD)'),
+        const Align(alignment:Alignment.centerRight,child:Text('مفاد اولیه (اختیاری)')),
+        field(pfA,'مفاد به افغانی'),field(pfU,'مفاد به دالر (USD)'),
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          double read(TextEditingController c)=>double.tryParse(c.text.trim())??0;
+          final cap=read(capA),capUsd=read(capU),wd=read(wdA),wdUsd=read(wdU),pf=read(pfA),pfUsd=read(pfU);
+          final values=[cap,capUsd,wd,wdUsd,pf,pfUsd];
+          if(name.text.trim().isEmpty||values.any((v)=>!v.isFinite)||cap<0||capUsd<0||wd<0||wdUsd<0){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید')));return;
+          }
+          final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+          await Store.db.transaction((txn)async{
+            final id=await txn.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf,'capitalUsd':capUsd,'withdrawnUsd':wdUsd,'profitUsd':pfUsd});
+            Future<void> entry(String kind,double amount,String currency,String note)async{
+              if(amount==0)return;
+              await txn.insert('partner_ledger',{'partnerId':id,'kind':kind,'amount':amount,'currency':currency,'date':now,'notes':note});
+            }
+            await entry('سرمایه',cap,'AFN','سرمایه ابتدایی');
+            await entry('سرمایه',capUsd,'USD','سرمایه ابتدایی');
+            await entry('برداشت',wd,'AFN','برداشت ابتدایی');
+            await entry('برداشت',wdUsd,'USD','برداشت ابتدایی');
+            await entry('تعدیل مفاد',pf,'AFN','مفاد ابتدایی دستی');
+            await entry('تعدیل مفاد',pfUsd,'USD','مفاد ابتدایی دستی');
+          });
+          if(ctx.mounted)Navigator.pop(ctx);await refresh();
+        },child:const Text('ذخیره'))
+      ],
+    ));
   }
   Future<void> showPartnerLedger(Map<String,dynamic> partner) async {
     final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'date DESC,id DESC');
@@ -801,77 +830,75 @@ class _HomeState extends State<Home> {
     ));
   }
   Future<void> addPartnerEntry(Map<String,dynamic> partner) async {
-    String kind='سرمایه';
+    String kind='سرمایه',currency='AFN';
     final amount=TextEditingController();
     final date=TextEditingController(text:intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()));
     final notes=TextEditingController();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
       title:Text('ثبت گردش حساب ${partner['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع گردش'),items:const ['سرمایه','برداشت','برگشت برداشت','تعدیل مفاد'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)kind=v;}),
-        field(amount,'مبلغ افغانی'),field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(notes,'یادداشت'),
+        DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'نوع گردش'),items:const ['سرمایه','برداشت','برگشت برداشت','تعدیل مفاد'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v){if(v!=null)set(()=>kind=v);}),
+        DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:const ['AFN','USD'].map((v)=>DropdownMenuItem(value:v,child:Text(v=='AFN'?'افغانی (AFN)':'دالر (USD)'))).toList(),onChanged:(v){if(v!=null)set(()=>currency=v);}),
+        field(amount,'مبلغ'),field(date,'تاریخ و ساعت (YYYY-MM-DD HH:mm)'),field(notes,'یادداشت'),
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
           final value=double.tryParse(amount.text.trim());
           if(value==null||!value.isFinite||value<=0||DateTime.tryParse(date.text.trim())==null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ مثبت و تاریخ معتبر وارد کنید')));return;}
-          final partnerId=partner['id'] as int;
-          final currentWithdrawn=double.tryParse('${partner['withdrawn']}')??0;
-          if(kind=='برگشت برداشت'&&value>currentWithdrawn+0.009){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ برگشت از مجموع برداشت بیشتر است')));
-            return;
-          }
+          final id=partner['id'] as int;
           await Store.db.transaction((txn)async{
-            final rows=await txn.query('partners',where:'id=?',whereArgs:[partnerId],limit:1);
+            final rows=await txn.query('partners',where:'id=?',whereArgs:[id],limit:1);
             if(rows.isEmpty)throw StateError('شریک پیدا نشد');
-            final current=rows.first;
-            final cap=double.tryParse('${current['capital']}')??0;
-            final wd=double.tryParse('${current['withdrawn']}')??0;
-            final pf=double.tryParse('${current['profit']}')??0;
-            if(kind=='برگشت برداشت'&&value>wd+0.009){
-              throw StateError('مبلغ برگشت از مجموع برداشت بیشتر است');
-            }
-            await txn.insert('partner_ledger',{'partnerId':partnerId,'kind':kind,'amount':value,'date':date.text.trim(),'notes':notes.text.trim()});
-            await txn.update('partners',{'capital':kind=='سرمایه'?cap+value:cap,'withdrawn':kind=='برداشت'?wd+value:kind=='برگشت برداشت'?wd-value:wd,'profit':kind=='تعدیل مفاد'?pf+value:pf},where:'id=?',whereArgs:[partnerId]);
+            final p=rows.first;
+            final usd=currency=='USD';
+            final cap=(double.tryParse('${p[usd?'capitalUsd':'capital']}')??0);
+            final wd=(double.tryParse('${p[usd?'withdrawnUsd':'withdrawn']}')??0);
+            final pf=(double.tryParse('${p[usd?'profitUsd':'profit']}')??0);
+            if(kind=='برگشت برداشت'&&value>wd+0.009){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ برگشت از مجموع برداشت این ارز بیشتر است')));return;}
+            await txn.insert('partner_ledger',{'partnerId':id,'kind':kind,'amount':value,'currency':currency,'date':date.text.trim(),'notes':notes.text.trim()});
+            await txn.update('partners',{
+              if(kind=='سرمایه') (usd?'capitalUsd':'capital'):cap+value,
+              if(kind=='برداشت'||kind=='برگشت برداشت') (usd?'withdrawnUsd':'withdrawn'):kind=='برداشت'?wd+value:wd-value,
+              if(kind=='تعدیل مفاد') (usd?'profitUsd':'profit'):pf+value,
+            },where:'id=?',whereArgs:[id]);
           });
           if(ctx.mounted)Navigator.pop(ctx);await refresh();
-          final updated=partners.firstWhere((x)=>x['id']==partnerId);await showPartnerLedger(updated);
+          final updated=partners.firstWhere((x)=>x['id']==id);await showPartnerLedger(updated);
         },child:const Text('ثبت گردش')),
       ],
-    ));
+    )));
   }
   Future<void> editPartner(Map<String,dynamic> partner) async {
     final name=TextEditingController(text:'${partner['name'] ?? ''}');
-    final capital=TextEditingController(text:'${partner['capital'] ?? 0}');
-    final withdrawn=TextEditingController(text:'${partner['withdrawn'] ?? 0}');
-    final profit=TextEditingController(text:'${partner['profit'] ?? 0}');
+    final cap=TextEditingController(text:'${partner['capital'] ?? 0}');
+    final capU=TextEditingController(text:'${partner['capitalUsd'] ?? 0}');
+    final wd=TextEditingController(text:'${partner['withdrawn'] ?? 0}');
+    final wdU=TextEditingController(text:'${partner['withdrawnUsd'] ?? 0}');
+    final pf=TextEditingController(text:'${partner['profit'] ?? 0}');
+    final pfU=TextEditingController(text:'${partner['profitUsd'] ?? 0}');
     await showDialog(context:context,builder:(ctx)=>AlertDialog(
       title:const Text('اصلاح حساب شریک'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        field(name,'نام شریک'),field(capital,'مجموع سرمایه'),field(withdrawn,'مجموع برداشت'),field(profit,'مفاد شریک')
+        field(name,'نام شریک'),
+        field(cap,'مجموع سرمایه افغانی'),field(capU,'مجموع سرمایه دالر'),
+        field(wd,'مجموع برداشت افغانی'),field(wdU,'مجموع برداشت دالر'),
+        field(pf,'مفاد افغانی'),field(pfU,'مفاد دالر'),
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
-          final cap=double.tryParse(capital.text),wd=double.tryParse(withdrawn.text),pf=double.tryParse(profit.text);
-          if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;
-          }
-          final oldCap=double.tryParse('${partner['capital']}')??0,oldWd=double.tryParse('${partner['withdrawn']}')??0,oldPf=double.tryParse('${partner['profit']}')??0;
+          double? val(TextEditingController c)=>double.tryParse(c.text.trim());
+          final a=val(cap),u=val(capU),b=val(wd),v=val(wdU),c=val(pf),w=val(pfU);
+          if(name.text.trim().isEmpty||[a,u,b,v,c,w].any((x)=>x==null||!x.isFinite)||a!<0||u!<0||b!<0||v!<0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و ارقام معتبر را وارد کنید')));return;}
           final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
-          await Store.db.transaction((txn)async{
-            await txn.update('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf},where:'id=?',whereArgs:[partner['id']]);
-            final capDelta=cap-oldCap,wdDelta=wd-oldWd,pfDelta=pf-oldPf;
-            if(capDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':capDelta>0?'افزایش سرمایه':'کاهش سرمایه','amount':capDelta.abs(),'date':now,'notes':'اصلاح مجموع قبلی'});
-            if(wdDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':wdDelta>0?'برداشت':'برگشت برداشت','amount':wdDelta.abs(),'date':now,'notes':'اصلاح مجموع قبلی'});
-            if(pfDelta.abs()>0.009)await txn.insert('partner_ledger',{'partnerId':partner['id'],'kind':'تعدیل مفاد','amount':pfDelta,'date':now,'notes':'تعدیل دستی؛ نیازمند تطبیق با سود واقعی'});
-          });
+          await Store.db.update('partners',{'name':name.text.trim(),'capital':a,'capitalUsd':u,'withdrawn':b,'withdrawnUsd':v,'profit':c,'profitUsd':w},where:'id=?',whereArgs:[partner['id']]);
           if(ctx.mounted)Navigator.pop(ctx);await refresh();
         },child:const Text('ذخیره اصلاحات'))
       ]
     ));
   }
+
   Future<void> exportBackup() async {
     try {
       final file=await OfflineBackupService.create(Store.db);
