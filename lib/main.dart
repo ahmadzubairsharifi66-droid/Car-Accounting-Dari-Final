@@ -509,15 +509,15 @@ class _HomeState extends State<Home> {
             if(type=='خرید'){
               final totalPurchaseCostAFN=(a+co+re+tr)*r;
               await txn.insert('car_acquisitions',{
-                'carId':carId,'dealId':id,'amount':a+co+re+tr,
+                'carId':d['carId'],'dealId':d['id'],'amount':a+co+re+tr,
                 'currency':currency,'rate':r,'amountAFN':totalPurchaseCostAFN,
                 'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
-                'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #$id'
+                'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #${d['id']}'
               });
               await txn.update('cars',{
                 'buy':a+co+re+tr,'buyRate':r,'buyCurrency':currency,
                 'buyDate':dealDate.text.trim()
-              },where:'id=?',whereArgs:[carId]);
+              },where:'id=?',whereArgs:[d['carId']]);
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
