@@ -522,6 +522,7 @@ class _HomeState extends State<Home> {
     final barterDueDate=TextEditingController(text:d['barterDueDate'] ?? '');
     String settlementStatus=d['barterSettlementStatus'] ?? 'نقدی';
     final notes=TextEditingController(text:d['notes'] ?? '');
+    String? saleDocumentSourcePath;
     final dealDate=TextEditingController(text:'${d['date'] ?? intl.DateFormat('yyyy-MM-dd').format(DateTime.now())}');
     String type=d['type'] ?? 'خرید',currency=d['currency'] ?? 'AFN',incomingCurrency=d['barterIncomingCurrency'] ?? 'AFN';
     int? incomingCarId=d['incomingCarId'] as int?;
@@ -542,7 +543,14 @@ class _HomeState extends State<Home> {
         ],
         field(dealDate,'تاریخ معامله (YYYY-MM-DD)'),field(person,'طرف معامله'),field(commission,'کمیشن خرید/فروش'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
-        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),
+        if(type=='فروش') ...[
+          const Align(alignment:Alignment.centerRight,child:Text('سند فروش موتر',style:TextStyle(fontWeight:FontWeight.bold))),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('تعویض سند با دوربین')),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('تعویض سند از گالری')),
+          if(saleDocumentSourcePath!=null) const Text('سند جدید انتخاب شده است',style:TextStyle(color:Colors.green)),
+        ],
+        field(notes,'یادداشت')
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
@@ -571,6 +579,9 @@ class _HomeState extends State<Home> {
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سابقه خرید پایه موتر دریافتی موجود نیست؛ پیش از اصلاح مالچه، قیمت پایه را ثبت و تطبیق کنید')));return;
             }
           }
+          final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
+              ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
+              : null;
           await Store.db.transaction((txn)async{
             await txn.update('deals',{
             'type':type,'amount':a,'currency':currency,'rate':r,'date':dealDate.text.trim(),'person':person.text,
@@ -605,6 +616,18 @@ class _HomeState extends State<Home> {
               if(latestIncoming.isNotEmpty){
                 final latest=latestIncoming.first;
                 await txn.update('cars',{'buy':latest['amount'],'buyRate':latest['rate'],'buyCurrency':latest['currency'],'buyDate':latest['date']},where:'id=?',whereArgs:[incomingCarId]);
+              }
+            }
+            if(type=='فروش' && savedSaleDocumentPath!=null){
+              final existingSaleDocs=await txn.query('documents',where:'dealId=? AND kind=?',whereArgs:[d['id'],'سند فروش'],orderBy:'id ASC');
+              if(existingSaleDocs.isNotEmpty){
+                await txn.update('documents',{'path':savedSaleDocumentPath,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':'سند فروش اصلاح‌شده برای معامله #${d['id']}'},where:'id=?',whereArgs:[existingSaleDocs.first['id']]);
+                if(existingSaleDocs.length>1){
+                  final extraIds=existingSaleDocs.skip(1).map((row)=>row['id']).toList();
+                  for(final extraId in extraIds){await txn.delete('documents',where:'id=?',whereArgs:[extraId]);}
+                }
+              }else{
+                await txn.insert('documents',{'carId':d['carId'],'dealId':d['id'],'kind':'سند فروش','path':savedSaleDocumentPath,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':'سند فروش متصل به معامله #${d['id']}'});
               }
             }
             if(type=='خرید'){
