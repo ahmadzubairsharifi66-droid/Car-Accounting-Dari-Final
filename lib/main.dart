@@ -491,6 +491,13 @@ class _HomeState extends State<Home> {
             final oldIncoming=d['incomingCarId'] as int?;
             final oldAcquisition=await txn.query('car_acquisitions',where:'dealId=?',whereArgs:[d['id']],limit:1);
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
+            final previousOutgoing=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[d['carId']],orderBy:'date DESC,id DESC',limit:1);
+            if(previousOutgoing.isNotEmpty){
+              final p=previousOutgoing.first;
+              await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[d['carId']]);
+            }else{
+              await txn.update('cars',{'buy':0,'buyRate':1,'buyCurrency':'AFN','buyDate':''},where:'id=?',whereArgs:[d['carId']]);
+            }
             if(oldIncoming!=null){
               final prior=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[oldIncoming],orderBy:'date DESC,id DESC',limit:1);
               if(prior.isNotEmpty){
@@ -626,6 +633,19 @@ class _HomeState extends State<Home> {
               'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
               'notes':notes.text
             });
+            if(type=='خرید'){
+              final totalPurchase=a+co+re+tr;
+              await txn.insert('car_acquisitions',{
+                'carId':carId,'dealId':id,'amount':totalPurchase,
+                'currency':currency,'rate':r,'amountAFN':totalPurchase*r,
+                'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
+                'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #$id'
+              });
+              await txn.update('cars',{
+                'buy':totalPurchase,'buyRate':r,'buyCurrency':currency,
+                'buyDate':dealDate.text.trim()
+              },where:'id=?',whereArgs:[carId]);
+            }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
               await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
               final latestIncoming=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incomingCarId],orderBy:'date DESC,id DESC',limit:1);
