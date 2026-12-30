@@ -195,26 +195,99 @@ class _HomeState extends State<Home> {
   Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); acquisitions=await Store.rows('car_acquisitions'); if(mounted)setState((){}); }
   @override Widget build(BuildContext context){
     final pages=[dashboard(),carPage(),dealPage(),partnerPage()];
-    return Scaffold(appBar:AppBar(title:const Text('حسابداری موترفروشی'),centerTitle:true),
+    return Scaffold(
+      appBar:AppBar(
+        title:Row(mainAxisSize:MainAxisSize.min,children:[
+          const Icon(Icons.directions_car_filled_rounded,size:25),
+          const SizedBox(width:9),
+          const Text('حسابداری موترفروشی',style:TextStyle(fontWeight:FontWeight.bold))
+        ]),
+        centerTitle:true,
+        flexibleSpace:Container(decoration:const BoxDecoration(gradient:LinearGradient(
+          colors:[Color(0xff142B4A),Color(0xff244E78),Color(0xff347C91)],
+          begin:Alignment.topRight,end:Alignment.bottomLeft))),
+      ),
       body:pages[tab],
       floatingActionButton: tab==1 ? FloatingActionButton.extended(onPressed:addCar,icon:const Icon(Icons.add),label:const Text('ثبت موتر')) : tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : null,
-      bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const [
-        NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),
-        NavigationDestination(icon:Icon(Icons.directions_car),label:'موترها'),
-        NavigationDestination(icon:Icon(Icons.receipt_long),label:'معاملات'),
-        NavigationDestination(icon:Icon(Icons.people),label:'شرکا')]));
+      bottomNavigationBar:NavigationBar(
+        height:72,selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),
+        backgroundColor:const Color(0xff172F50),
+        indicatorColor:const Color(0xffF3C96A),
+        labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,
+        destinations:const [
+          NavigationDestination(icon:Icon(Icons.home_outlined,color:Color(0xffDCE8F4)),selectedIcon:Icon(Icons.home_rounded,color:Color(0xff172F50)),label:'خانه'),
+          NavigationDestination(icon:Icon(Icons.directions_car_outlined,color:Color(0xffDCE8F4)),selectedIcon:Icon(Icons.directions_car_filled,color:Color(0xff172F50)),label:'موترها'),
+          NavigationDestination(icon:Icon(Icons.receipt_long_outlined,color:Color(0xffDCE8F4)),selectedIcon:Icon(Icons.receipt_long,color:Color(0xff172F50)),label:'معاملات'),
+          NavigationDestination(icon:Icon(Icons.groups_outlined,color:Color(0xffDCE8F4)),selectedIcon:Icon(Icons.groups,color:Color(0xff172F50)),label:'شرکا')
+        ]),
+    );
   }
   Widget dashboard()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
-    const Text('خلاصه حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+    Container(
+      padding:const EdgeInsets.all(20),
+      decoration:BoxDecoration(
+        gradient:const LinearGradient(colors:[Color(0xff142B4A),Color(0xff24577A),Color(0xff347F91)],begin:Alignment.topRight,end:Alignment.bottomLeft),
+        borderRadius:BorderRadius.circular(24),
+        boxShadow:const [BoxShadow(color:Color(0x33203F60),blurRadius:16,offset:Offset(0,7))]
+      ),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          Container(padding:const EdgeInsets.all(11),decoration:BoxDecoration(color:Color(0x33FFFFFF),borderRadius:BorderRadius.circular(15)),child:const Icon(Icons.account_balance_rounded,color:Colors.white,size:28)),
+          const SizedBox(width:12),
+          const Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('خوش آمدید',style:TextStyle(color:Color(0xffD9E8F4),fontSize:13)),
+            Text('مدیریت حسابداری موترفروشی',style:TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.bold))
+          ]))
+        ]),
+        const SizedBox(height:18),
+        const Text('خلاصه وضعیت تجارت شما',style:TextStyle(color:Color(0xffE8F1F8),fontSize:14))
+      ])
+    ),
+    const SizedBox(height:18),
+    const Text('دسترسی سریع',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xff193650))),
+    const SizedBox(height:10),
+    GridView.count(
+      crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),
+      crossAxisSpacing:12,mainAxisSpacing:12,childAspectRatio:1.42,
+      children:[
+        _dashboardTile('خانه',Icons.home_rounded,[Color(0xff315C9B),Color(0xff5486C5)],0),
+        _dashboardTile('موترها',Icons.directions_car_filled_rounded,[Color(0xff087F83),Color(0xff32A69B)],1),
+        _dashboardTile('معاملات',Icons.swap_horiz_rounded,[Color(0xffA85B25),Color(0xffE59A45)],2),
+        _dashboardTile('شرکا',Icons.groups_rounded,[Color(0xff7045A0),Color(0xffA477C9)],3)
+      ]
+    ),
+    const SizedBox(height:18),
+    const Text('آمار کلی',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold,color:Color(0xff193650))),
+    const SizedBox(height:8),
+    Row(children:[metric('تعداد موترها',cars.length.toString(),Icons.directions_car),metric('تعداد معاملات',deals.length.toString(),Icons.receipt)]),
+    Row(children:[metric('سرمایه شرکا',sum('capital').toStringAsFixed(0),Icons.account_balance),metric('برداشت شرکا',sum('withdrawn').toStringAsFixed(0),Icons.payments)]),
+    const SizedBox(height:18),
     Wrap(spacing:8,runSpacing:8,children:[
       OutlinedButton.icon(onPressed:exportBackup,icon:const Icon(Icons.backup),label:const Text('پشتیبان‌گیری')),
       OutlinedButton.icon(onPressed:importBackup,icon:const Icon(Icons.restore),label:const Text('بازیابی اطلاعات')),
     ]),
-    Row(children:[metric('تعداد موترها',cars.length.toString(),Icons.directions_car),metric('تعداد معاملات',deals.length.toString(),Icons.receipt)]),
-    Row(children:[metric('سرمایه شرکا',sum('capital').toStringAsFixed(0),Icons.account_balance),metric('برداشت شرکا',sum('withdrawn').toStringAsFixed(0),Icons.payments)]),
-    const SizedBox(height:18),const Text('آخرین معاملات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
-    ...deals.take(8).map((d)=>ListTile(leading:const Icon(Icons.receipt),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ: ${d['rate']}')))
+    const SizedBox(height:12),
+    const Text('آخرین معاملات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Color(0xff193650))),
+    ...deals.take(8).map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long,color:Color(0xff287D89)),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ: ${d['rate']}'))))
   ]));
+  Widget _dashboardTile(String label,IconData icon,List<Color> colors,int index)=>InkWell(
+    onTap:()=>setState(()=>tab=index),
+    borderRadius:BorderRadius.circular(20),
+    child:Container(
+      padding:const EdgeInsets.all(15),
+      decoration:BoxDecoration(
+        gradient:LinearGradient(colors:colors,begin:Alignment.topRight,end:Alignment.bottomLeft),
+        borderRadius:BorderRadius.circular(20),
+        boxShadow:[BoxShadow(color:colors.first.withValues(alpha:0.23),blurRadius:12,offset:const Offset(0,5))]
+      ),
+      child:Row(children:[
+        Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.white.withValues(alpha:0.20),borderRadius:BorderRadius.circular(14)),child:Icon(icon,color:Colors.white,size:27)),
+        const SizedBox(width:10),
+        Expanded(child:Text(label,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),
+        const Icon(Icons.arrow_back_ios_new_rounded,color:Colors.white,size:14)
+      ])
+    )
+  );
   double sum(String key)=>partners.fold(0.0,(a,b)=>a+(double.tryParse('${b[key]}')??0));
   double partnerBalance(Map<String,dynamic> p)=>(double.tryParse('${p['capital']}')??0)+(double.tryParse('${p['profit']}')??0)-(double.tryParse('${p['withdrawn']}')??0);
   String partnerBalanceLabel(Map<String,dynamic> p){final b=partnerBalance(p);return b<0?'بدهی شریک به حساب: ${b.abs().toStringAsFixed(2)}':'مانده سهم شریک: ${b.toStringAsFixed(2)}';}
