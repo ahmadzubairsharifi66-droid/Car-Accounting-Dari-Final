@@ -225,16 +225,36 @@ class _HomeState extends State<Home> {
       if(table=='deals'){
         final linkedDeal=await txn.query('deals',where:'id=?',whereArgs:[id],limit:1);
         if(linkedDeal.isNotEmpty){
+          final outgoing=linkedDeal.first['carId'] as int?;
           final incoming=linkedDeal.first['incomingCarId'] as int?;
-          final removedAcquisition=await txn.query('car_acquisitions',where:'dealId=?',whereArgs:[id],limit:1);
           await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[id]);
-          if(incoming!=null){
-            final previous=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incoming],orderBy:'date DESC,id DESC',limit:1);
+          Future<void> syncCarPurchaseBase(int carId) async {
+            final previous=await txn.query(
+              'car_acquisitions',
+              where:'carId=?',
+              whereArgs:[carId],
+              orderBy:'date DESC,id DESC',
+              limit:1,
+            );
             if(previous.isNotEmpty){
               final p=previous.first;
-              await txn.update('cars',{'buy':p['amount'],'buyRate':p['rate'],'buyCurrency':p['currency'],'buyDate':p['date']},where:'id=?',whereArgs:[incoming]);
+              await txn.update('cars',{
+                'buy':p['amount'],
+                'buyRate':p['rate'],
+                'buyCurrency':p['currency'],
+                'buyDate':p['date'],
+              },where:'id=?',whereArgs:[carId]);
+            }else{
+              await txn.update('cars',{
+                'buy':0,
+                'buyRate':1,
+                'buyCurrency':'AFN',
+                'buyDate':'',
+              },where:'id=?',whereArgs:[carId]);
             }
           }
+          if(outgoing!=null) await syncCarPurchaseBase(outgoing);
+          if(incoming!=null && incoming!=outgoing) await syncCarPurchaseBase(incoming);
         }
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
       } else if(table=='cars'){
