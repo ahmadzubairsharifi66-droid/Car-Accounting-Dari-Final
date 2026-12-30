@@ -1,0 +1,16 @@
+name: Barter Settlement Unit Tests
+on:
+  push:
+    branches:
+      - feature/barter-settlement-ledger
+jobs:
+  barter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test test/barter_accounting_test.dart
+      - run: flutter test test/partner_accounting_test.dart
