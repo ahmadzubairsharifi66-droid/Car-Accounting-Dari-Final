@@ -443,12 +443,7 @@ class _HomeState extends State<Home> {
         'مصارف انتقال: ${d['transport'] ?? 0}\n'
         'مبدأ انتقال: ${d['transportFrom'] ?? '-'}\n'
         'مقصد انتقال: ${d['transportTo'] ?? '-'}\n'
-        'انتقال‌دهنده: ${d['transportProvider'] ?? '-'}\nیادداشت: ${d['notes']}')),
-      if(dealDocuments.isNotEmpty) ...[
-        const SizedBox(height:10),
-        const Text('اسناد ضمیمه معامله',style:TextStyle(fontWeight:FontWeight.bold)),
-        ...dealDocuments.map((doc)=>ListTile(dense:true,leading:const Icon(Icons.description),title:Text('${doc['kind']}'),subtitle:Text('${doc['createdAt']}'),onTap:(){final path=doc['path'] as String;if(File(path).existsSync())showDialog(context:ctx,builder:(_)=>Dialog(child:Image.file(File(path),fit:BoxFit.contain)));})),
-      ],
+        'انتقال‌دهنده: ${d['transportProvider'] ?? '-'}\nیادداشت: ${d['notes']} \\nاسناد ضمیمه: ${dealDocuments.map((doc)=>doc['kind']).join('، ')}')),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),
         if(d['type']=='مالچه/تبدیلی' && remaining>0.009)
@@ -535,13 +530,7 @@ class _HomeState extends State<Home> {
         ],
         field(dealDate,'تاریخ معامله (YYYY-MM-DD)'),field(person,'طرف معامله'),field(commission,'کمیشن خرید/فروش'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
-        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت'),
-        if(type=='فروش') ...[
-          const Align(alignment:Alignment.centerRight,child:Text('سند فروش موتر',style:TextStyle(fontWeight:FontWeight.bold))),
-          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس سند فروش با دوربین')),
-          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('انتخاب سند فروش از گالری')),
-          if(saleDocumentSourcePath!=null) const Text('سند فروش انتخاب شده است',style:TextStyle(color:Colors.green)),
-        ]
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
@@ -619,13 +608,6 @@ class _HomeState extends State<Home> {
                 'buyDate':dealDate.text.trim()
               },where:'id=?',whereArgs:[d['carId']]);
             }
-            if(type=='فروش' && savedSaleDocumentPath!=null){
-              await txn.insert('documents',{
-                'carId':carId,'dealId':id,'kind':'سند فروش','path':savedSaleDocumentPath,
-                'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
-                'notes':'سند متصل به معامله فروش #$id'
-              });
-            }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
               final difference=(a*r)-(ia*ir);
               if(difference.abs()>0.009){
@@ -680,6 +662,7 @@ class _HomeState extends State<Home> {
      final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
     String? saleDocumentSourcePath;
+    String? saleDocumentSourcePath;
     int? carId=availableCars.isEmpty?null:availableCars.first['id'] as int;
     int? incomingCarId=availableCars.length>1?availableCars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
@@ -704,7 +687,13 @@ class _HomeState extends State<Home> {
         ],
         field(dealDate,'تاریخ معامله (YYYY-MM-DD)'),field(person,'طرف معامله'),field(commission,'کمیشن'),field(repair,'مصارف ترمیم'),
         field(transport,'مصارف انتقال از ولایت دیگر'),field(transportFrom,'مبدأ انتقال (ولایت/شهر)'),
-        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت')
+        field(transportTo,'مقصد انتقال'),field(transportProvider,'راننده/شرکت انتقال'),field(notes,'یادداشت'),
+        if(type=='فروش') ...[
+          const Align(alignment:Alignment.centerRight,child:Text('سند فروش موتر',style:TextStyle(fontWeight:FontWeight.bold))),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس سند فروش با دوربین')),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>saleDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('انتخاب سند فروش از گالری')),
+          if(saleDocumentSourcePath!=null) const Text('سند فروش انتخاب شده است',style:TextStyle(color:Colors.green)),
+        ]
       ])),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
@@ -724,6 +713,9 @@ class _HomeState extends State<Home> {
           if(type=='مالچه/تبدیلی' && settlementStatus=='باقی‌مانده' && barterCounterparty.text.trim().isEmpty){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای تفاوت باقی‌مانده، طرف حساب را مشخص کنید')));return;
           }
+          final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
+              ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
+              : null;
           final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
               ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
               : null;
@@ -767,6 +759,13 @@ class _HomeState extends State<Home> {
                 'buy':totalPurchase,'buyRate':r,'buyCurrency':currency,
                 'buyDate':dealDate.text.trim()
               },where:'id=?',whereArgs:[carId]);
+            }
+            if(type=='فروش' && savedSaleDocumentPath!=null){
+              await txn.insert('documents',{
+                'carId':carId,'dealId':id,'kind':'سند فروش','path':savedSaleDocumentPath,
+                'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                'notes':'سند متصل به معامله فروش #$id'
+              });
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
               await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
