@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
+import 'backup_service.dart';
 import 'package:flutter/material.dart';
 import 'accounting_math.dart';
 import 'barter_accounting.dart';
@@ -189,6 +192,10 @@ class _HomeState extends State<Home> {
   }
   Widget dashboard()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
     const Text('خلاصه حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+    Wrap(spacing:8,runSpacing:8,children:[
+      OutlinedButton.icon(onPressed:exportBackup,icon:const Icon(Icons.backup),label:const Text('پشتیبان‌گیری')),
+      OutlinedButton.icon(onPressed:importBackup,icon:const Icon(Icons.restore),label:const Text('بازیابی اطلاعات')),
+    ]),
     Row(children:[metric('تعداد موترها',cars.length.toString(),Icons.directions_car),metric('تعداد معاملات',deals.length.toString(),Icons.receipt)]),
     Row(children:[metric('سرمایه شرکا',sum('capital').toStringAsFixed(0),Icons.account_balance),metric('برداشت شرکا',sum('withdrawn').toStringAsFixed(0),Icons.payments)]),
     const SizedBox(height:18),const Text('آخرین معاملات',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
@@ -851,5 +858,44 @@ class _HomeState extends State<Home> {
       ]
     ));
   }
+  Future<void> exportBackup() async {
+    try {
+      final file=await OfflineBackupService.create(Store.db);
+      await SharePlus.instance.share(ShareParams(
+        title:'پشتیبان حسابداری موترفروشی',
+        text:'فایل پشتیبان اطلاعات و اسناد موتر',
+        files:[XFile(file.path)],
+      ));
+    } catch(e) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تهیه پشتیبان ناموفق بود: $e')));
+    }
+  }
+
+  Future<void> importBackup() async {
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('تأیید بازیابی'),
+      content:const Text('بازیابی، اطلاعات فعلی را با فایل پشتیبان جایگزین می‌کند. پیش از ادامه، از اطلاعات فعلی پشتیبان بگیرید.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ادامه')),
+      ],
+    ));
+    if(confirmed!=true)return;
+    try {
+      final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json'],withData:true);
+      if(picked==null||picked.files.isEmpty)return;
+      final selected=picked.files.single;
+      final raw=selected.bytes!=null
+          ?String.fromCharCodes(selected.bytes!)
+          :selected.path!=null?await File(selected.path!).readAsString():null;
+      if(raw==null)throw const FormatException('فایل قابل خواندن نیست');
+      await OfflineBackupService.restore(Store.db,raw);
+      await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('بازیابی اطلاعات موفق بود.')));
+    } catch(e) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('بازیابی انجام نشد: $e')));
+    }
+  }
+
   Widget field(TextEditingController c,String label)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:TextField(controller:c,decoration:InputDecoration(labelText:label,border:const OutlineInputBorder()),keyboardType:label.contains('نام')||label.contains('یادداشت')||label.contains('طرف')||label.contains('پلیت')||label.contains('مبدأ')||label.contains('مقصد')||label.contains('راننده')||label.contains('شرکت')||label.contains('تاریخ')?TextInputType.text:const TextInputType.numberWithOptions(decimal:true)));
 }
