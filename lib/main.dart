@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'backup_service.dart';
@@ -886,7 +887,7 @@ class _HomeState extends State<Home> {
       if(picked==null||picked.files.isEmpty)return;
       final selected=picked.files.single;
       final raw=selected.bytes!=null
-          ?String.fromCharCodes(selected.bytes!)
+          ?utf8.decode(selected.bytes!)
           :selected.path!=null?await File(selected.path!).readAsString():null;
       if(raw==null)throw const FormatException('فایل قابل خواندن نیست');
       await OfflineBackupService.restore(Store.db,raw);
