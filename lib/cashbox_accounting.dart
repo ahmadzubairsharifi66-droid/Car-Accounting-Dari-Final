@@ -37,8 +37,10 @@ CashboxBalance calculateCashboxBalance({
     switch (entry['direction']) {
       case 'دریافت':
         income += amount;
+        break;
       case 'پرداخت':
         expense += amount;
+        break;
     }
   }
   return CashboxBalance(
