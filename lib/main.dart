@@ -762,6 +762,18 @@ class _HomeState extends State<Home> {
               'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
               'notes':notes.text
             });
+            // Post real cash movements atomically with the deal.
+            if(type=='خرید'){
+              await txn.insert('cash_ledger',{'direction':'خرج','amount':a+co+re+tr,'currency':currency,'date':dealDate.text.trim(),'category':'پرداخت خرید موتر و مصارف','sourceType':'deal','sourceId':id,'notes':'خرید موتر #$carId'});
+            } else if(type=='فروش'){
+              await txn.insert('cash_ledger',{'direction':'دخل','amount':a,'currency':currency,'date':dealDate.text.trim(),'category':'دریافت فروش موتر','sourceType':'deal','sourceId':id,'notes':'فروش موتر #$carId'});
+              if(co>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':co,'currency':currency,'date':dealDate.text.trim(),'category':'کمیشن فروش','sourceType':'deal','sourceId':id});
+              if(re>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':re,'currency':currency,'date':dealDate.text.trim(),'category':'ترمیم موتر','sourceType':'deal','sourceId':id});
+              if(tr>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':tr,'currency':currency,'date':dealDate.text.trim(),'category':'انتقال موتر','sourceType':'deal','sourceId':id});
+            } else if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
+              final difference=(a*r)-(ia*ir);
+              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/r,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':id,'notes':'تفاوت محاسبه‌شده به AFN؛ معادل واحد پول معامله واگذار‌شده'});
+            }
             if(type=='خرید'){
               final totalPurchase=a+co+re+tr;
               await txn.insert('car_acquisitions',{
