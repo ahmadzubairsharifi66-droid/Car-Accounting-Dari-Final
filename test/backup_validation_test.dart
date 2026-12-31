@@ -36,6 +36,18 @@ void main() {
       expect(() => validateBackupTables(tables), throwsFormatException);
     });
 
+    test('rejects a cash entry with an invalid currency', () {
+      final tables = validTables();
+      tables['cash_ledger']![0]['currency'] = 'EUR';
+      expect(() => validateBackupTables(tables), throwsFormatException);
+    });
+
+    test('rejects a cash entry linked to a missing deal', () {
+      final tables = validTables();
+      tables['cash_ledger']![0]['sourceId'] = 999;
+      expect(() => validateBackupTables(tables), throwsFormatException);
+    });
+
     test('rejects settlements linked to a missing deal', () {
       final tables = validTables();
       tables['barter_settlements']![0]['dealId'] = 999;
