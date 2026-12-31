@@ -45,7 +45,15 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   requireReference('documents', 'carId', carIds);
   requireReference('barter_settlements', 'dealId', dealIds);
   for (final row in tables['cash_ledger']!) {
-    if (row['sourceType'] == 'deal' && row['sourceId'] != null &&
+    if (row['direction'] != 'دخل' && row['direction'] != 'خرج') {
+      throw const FormatException('جهت ثبت صندوق پول نامعتبر است');
+    }
+    final amount = row['amount'];
+    if (amount is! num || !amount.isFinite || amount <= 0 ||
+        !cashCurrencies.contains(row['currency'])) {
+      throw const FormatException('مبلغ یا ارز ثبت صندوق پول نامعتبر است');
+    }
+    if (row['sourceType'] == 'deal' &&
         (row['sourceId'] is! int || !dealIds.contains(row['sourceId']))) {
       throw const FormatException('ارجاع معامله در صندوق پول نامعتبر است');
     }
