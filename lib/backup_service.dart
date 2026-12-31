@@ -26,6 +26,7 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   ids('car_acquisitions');
   ids('documents');
   ids('barter_settlements');
+  ids('cash_ledger');
 
   void requireReference(String table, String field, Set<int> allowed, {bool nullable = false}) {
     for (final row in tables[table]!) {
@@ -42,8 +43,13 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   requireReference('car_acquisitions', 'carId', carIds);
   requireReference('car_acquisitions', 'dealId', dealIds, nullable: true);
   requireReference('documents', 'carId', carIds);
-  requireReference('barter_settlements',
-    'cash_ledger', 'dealId', dealIds);
+  requireReference('barter_settlements', 'dealId', dealIds);
+  for (final row in tables['cash_ledger']!) {
+    if (row['sourceType'] == 'deal' && row['sourceId'] != null &&
+        (row['sourceId'] is! int || !dealIds.contains(row['sourceId']))) {
+      throw const FormatException('ارجاع معامله در صندوق پول نامعتبر است');
+    }
+  }
 }
 
 class OfflineBackupService {
@@ -55,6 +61,7 @@ class OfflineBackupService {
     'car_acquisitions',
     'documents',
     'barter_settlements',
+    'cash_ledger',
   ];
 
   static Future<File> create(Database db) async {
