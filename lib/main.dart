@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'backup_service.dart';
+import 'cashbox_service.dart';
 import 'package:flutter/material.dart';
 import 'accounting_math.dart';
 import 'barter_accounting.dart';
@@ -22,7 +23,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 11,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 12,
       onCreate: (d, v) async {
         await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)");
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
@@ -31,6 +32,7 @@ class Store {
         await d.execute("CREATE TABLE car_acquisitions(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
         await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, direction TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+        await createCashboxTable(d);
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -86,6 +88,9 @@ class Store {
         }
         if (oldVersion < 11) {
           await d.execute('ALTER TABLE documents ADD COLUMN dealId INTEGER');
+        }
+        if (oldVersion < 12) {
+          await createCashboxTable(d);
         }
       });
   }
@@ -180,19 +185,20 @@ class CarApp extends StatelessWidget {
 
 class Home extends StatefulWidget { const Home({super.key}); @override State<Home> createState()=>_HomeState(); }
 class _HomeState extends State<Home> {
-  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[], partnerEntries=[], acquisitions=[];
+  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[], partnerEntries=[], acquisitions=[], cashEntries=[];
   @override void initState(){super.initState(); refresh();}
-  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); acquisitions=await Store.rows('car_acquisitions'); if(mounted)setState((){}); }
+  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); acquisitions=await Store.rows('car_acquisitions'); cashEntries=await Store.rows('cash_ledger'); if(mounted)setState((){}); }
   @override Widget build(BuildContext context){
-    final pages=[dashboard(),carPage(),dealPage(),partnerPage()];
+    final pages=[dashboard(),carPage(),dealPage(),partnerPage(),cashboxPage()];
     return Scaffold(appBar:AppBar(title:const Text('حسابداری موترفروشی'),centerTitle:true),
       body:pages[tab],
-      floatingActionButton: tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : null,
+      floatingActionButton: tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : tab==4 ? FloatingActionButton.extended(onPressed:addCashEntry,icon:const Icon(Icons.add),label:const Text('ثبت دخل و خرج')) : null,
       bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const [
         NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),
         NavigationDestination(icon:Icon(Icons.directions_car),label:'موترها'),
         NavigationDestination(icon:Icon(Icons.receipt_long),label:'معاملات'),
-        NavigationDestination(icon:Icon(Icons.people),label:'شرکا')]));
+        NavigationDestination(icon:Icon(Icons.people),label:'شرکا'),
+        NavigationDestination(icon:Icon(Icons.account_balance_wallet),label:'صندوق پول')]));
   }
   Widget dashboard()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
     Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff39206F),Color(0xff7650C8),Color(0xffD17BCB)],begin:Alignment.topRight,end:Alignment.bottomLeft),borderRadius:BorderRadius.circular(22),boxShadow:const [BoxShadow(color:Color(0x332F185F),blurRadius:16,offset:Offset(0,7))]),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('خوش آمدید',style:TextStyle(color:Colors.white70,fontSize:14)),SizedBox(height:6),Text('مدیریت هوشمند موترفروشی',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),SizedBox(height:4),Text('تمام معاملات و حساب‌ها در یک نگاه',style:TextStyle(color:Colors.white70))])),
@@ -204,6 +210,7 @@ class _HomeState extends State<Home> {
       _dashboardTile('موترها',Icons.directions_car_filled_rounded,Color(0xff087F8C),()=>setState(()=>tab=1)),
       _dashboardTile('معاملات',Icons.receipt_long_rounded,Color(0xffD47A24),()=>setState(()=>tab=2)),
       _dashboardTile('شرکا',Icons.groups_rounded,Color(0xffC34F83),()=>setState(()=>tab=3)),
+      _dashboardTile('صندوق پول',Icons.account_balance_wallet_rounded,Color(0xff287A68),()=>setState(()=>tab=4)),
     ]),
     const SizedBox(height:18),
     const Text('خلاصه حساب',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
@@ -951,6 +958,46 @@ class _HomeState extends State<Home> {
       ]
     ));
   }
+  Widget cashboxPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('موجودی نقدی صندوق',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+    ...cashCurrencies.map((currency){
+      final balance=cashBalance(cashEntries.cast<Map<String,Object?>>(),currency);
+      return Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet),title:Text(currency),trailing:Text(balance.toStringAsFixed(2),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18))));
+    }),
+    const SizedBox(height:12),
+    const Text('تاریخچه دخل و خرج',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+    ...cashEntries.map((entry)=>Card(child:ListTile(
+      leading:Icon(entry['direction']=='دخل'?Icons.south_west:Icons.north_east,color:entry['direction']=='دخل'?Colors.green:Colors.red),
+      title:Text('${entry['category']} | ${entry['amount']} ${entry['currency']}'),
+      subtitle:Text('${entry['date']} | ${entry['notes'] ?? ''}'),
+      trailing:Text(entry['direction'] ?? ''),
+    )))
+  ]));
+  Future<void> addCashEntry() async {
+    final amount=TextEditingController(), date=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now())), category=TextEditingController(), notes=TextEditingController();
+    String direction='دخل', currency='AFN';
+    await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
+      title:const Text('ثبت دخل و خرج صندوق'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(value:direction,decoration:const InputDecoration(labelText:'نوع ثبت'),items:const [DropdownMenuItem(value:'دخل',child:Text('دخل')),DropdownMenuItem(value:'خرج',child:Text('خرج'))],onChanged:(v)=>set(()=>direction=v!)),
+        field(amount,'مبلغ'),DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول'),items:cashCurrencies.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>set(()=>currency=v!)),
+        field(date,'تاریخ (YYYY-MM-DD)'),field(category,'عنوان/دلیل'),field(notes,'یادداشت')
+      ])),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final value=double.tryParse(amount.text.trim());
+          if(value==null||!value.isFinite||value<=0||category.text.trim().isEmpty||DateTime.tryParse(date.text.trim())==null){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، تاریخ و عنوان معتبر وارد کنید')));return;
+          }
+          await Store.db.insert('cash_ledger',{'direction':direction,'amount':value,'currency':currency,'date':date.text.trim(),'category':category.text.trim(),'sourceType':'manual','notes':notes.text.trim()});
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره'))
+      ]
+    )));
+  }
+
   Future<void> exportBackup() async {
     try {
       final file=await OfflineBackupService.create(Store.db);
