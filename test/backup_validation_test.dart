@@ -36,7 +36,17 @@ void main() {
       expect(() => validateBackupTables(tables), throwsFormatException);
     });
 
-    test('accepts cashbox entries linked to a valid deal', () {\n      expect(() => validateBackupTables(validTables()), returnsNormally);\n    });\n\n    test('rejects cashbox entries linked to a missing deal', () {\n      final tables = validTables();\n      tables['cashbox_ledger']![0]['dealId'] = 999;\n      expect(() => validateBackupTables(tables), throwsFormatException);\n    });\n\n    test('rejects settlements linked to a missing deal', () {
+    test('accepts cashbox entries linked to a valid deal', () {
+      expect(() => validateBackupTables(validTables()), returnsNormally);
+    });
+
+    test('rejects cashbox entries linked to a missing deal', () {
+      final tables = validTables();
+      tables['cashbox_ledger']![0]['dealId'] = 999;
+      expect(() => validateBackupTables(tables), throwsFormatException);
+    });
+
+    test('rejects settlements linked to a missing deal', () {
       final tables = validTables();
       tables['barter_settlements']![0]['dealId'] = 999;
       expect(() => validateBackupTables(tables), throwsFormatException);
