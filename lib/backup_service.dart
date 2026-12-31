@@ -26,6 +26,7 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   ids('car_acquisitions');
   ids('documents');
   ids('barter_settlements');
+  ids('cashbox_ledger');
 
   void requireReference(String table, String field, Set<int> allowed, {bool nullable = false}) {
     for (final row in tables[table]!) {
@@ -43,6 +44,7 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   requireReference('car_acquisitions', 'dealId', dealIds, nullable: true);
   requireReference('documents', 'carId', carIds);
   requireReference('barter_settlements', 'dealId', dealIds);
+  requireReference('cashbox_ledger', 'dealId', dealIds, nullable: true);
 }
 
 class OfflineBackupService {
@@ -54,6 +56,7 @@ class OfflineBackupService {
     'car_acquisitions',
     'documents',
     'barter_settlements',
+    'cashbox_ledger',
   ];
 
   static Future<File> create(Database db) async {
@@ -86,7 +89,7 @@ class OfflineBackupService {
     }
     final payload = jsonEncode({
       'format': 'car_accounting_dari_backup',
-      'schemaVersion': 11,
+      'schemaVersion': 12,
       'createdAt': DateTime.now().toIso8601String(),
       'tables': rows,
       'files': files,
@@ -103,7 +106,7 @@ class OfflineBackupService {
     if (decoded is! Map ||
         decoded['format'] != 'car_accounting_dari_backup' ||
         decoded['schemaVersion'] is! int ||
-        (decoded['schemaVersion'] as int) > 11 ||
+        (decoded['schemaVersion'] as int) > 12 ||
         decoded['tables'] is! Map ||
         decoded['files'] is! Map) {
       throw const FormatException('فایل پشتیبان معتبر نیست');
