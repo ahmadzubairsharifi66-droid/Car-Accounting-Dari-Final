@@ -9,6 +9,7 @@ Map<String, List<Map<String, Object?>>> validTables() => {
   'car_acquisitions': [{'id': 30, 'carId': 1, 'dealId': 10}],
   'documents': [{'id': 40, 'carId': 1}],
   'barter_settlements': [{'id': 50, 'dealId': 10}],
+  'cashbox_ledger': [{'id': 60, 'dealId': 10, 'direction':'out', 'amount':100, 'currency':'USD', 'rateToAFN':70}],
 };
 
 void main() {
@@ -35,7 +36,7 @@ void main() {
       expect(() => validateBackupTables(tables), throwsFormatException);
     });
 
-    test('rejects settlements linked to a missing deal', () {
+    test('accepts cashbox entries linked to a valid deal', () {\n      expect(() => validateBackupTables(validTables()), returnsNormally);\n    });\n\n    test('rejects cashbox entries linked to a missing deal', () {\n      final tables = validTables();\n      tables['cashbox_ledger']![0]['dealId'] = 999;\n      expect(() => validateBackupTables(tables), throwsFormatException);\n    });\n\n    test('rejects settlements linked to a missing deal', () {
       final tables = validTables();
       tables['barter_settlements']![0]['dealId'] = 999;
       expect(() => validateBackupTables(tables), throwsFormatException);
