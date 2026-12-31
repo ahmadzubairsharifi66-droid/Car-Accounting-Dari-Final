@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'backup_service.dart';
+import 'cashbox_accounting.dart';
 import 'package:flutter/material.dart';
 import 'accounting_math.dart';
 import 'barter_accounting.dart';
@@ -22,7 +23,7 @@ class Store {
   static late Database db;
   static Future<void> init() async {
     final dir = await getDatabasesPath();
-    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 11,
+    db = await openDatabase(p.join(dir, 'car_accounting_dari.db'), version: 12,
       onCreate: (d, v) async {
         await d.execute("CREATE TABLE cars(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, plate TEXT, buy REAL, buyDate TEXT, buyRate REAL, buyCurrency TEXT NOT NULL DEFAULT 'AFN', photo TEXT, notes TEXT)");
         await d.execute('''CREATE TABLE deals(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER, type TEXT, amount REAL, currency TEXT, date TEXT, rate REAL, person TEXT, commission REAL, repair REAL, notes TEXT, transport REAL NOT NULL DEFAULT 0, transportFrom TEXT NOT NULL DEFAULT '', transportTo TEXT NOT NULL DEFAULT '', transportProvider TEXT NOT NULL DEFAULT '', barterIncomingAmount REAL NOT NULL DEFAULT 0, barterIncomingCurrency TEXT NOT NULL DEFAULT 'AFN', barterIncomingRate REAL NOT NULL DEFAULT 1, barterSettlementStatus TEXT NOT NULL DEFAULT 'نقدی', barterCounterparty TEXT NOT NULL DEFAULT '', barterDueDate TEXT NOT NULL DEFAULT '', incomingCarId INTEGER)''');
@@ -31,6 +32,7 @@ class Store {
         await d.execute("CREATE TABLE car_acquisitions(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, amount REAL NOT NULL, currency TEXT NOT NULL, rate REAL NOT NULL, amountAFN REAL NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
         await d.execute('CREATE TABLE documents(id INTEGER PRIMARY KEY AUTOINCREMENT, carId INTEGER NOT NULL, dealId INTEGER, kind TEXT NOT NULL, path TEXT NOT NULL, createdAt TEXT NOT NULL, notes TEXT)');
         await d.execute("CREATE TABLE barter_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT, dealId INTEGER NOT NULL, amountAFN REAL NOT NULL, direction TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')");
+        await CashboxAccounting.createTable(d);
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -86,6 +88,9 @@ class Store {
         }
         if (oldVersion < 11) {
           await d.execute('ALTER TABLE documents ADD COLUMN dealId INTEGER');
+        }
+        if (oldVersion < 12) {
+          await CashboxAccounting.createTable(d);
         }
       });
   }
@@ -792,6 +797,23 @@ class _HomeState extends State<Home> {
                   'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
                   'method':'نقدی','notes':'تصفیه نقدی هنگام ثبت مالچه'
                 });
+              }
+            }
+            await CashboxAccounting.postDeal(
+              db:txn, dealId:id, type:type, amount:a, currency:currency,
+              rate:r, commission:co, repair:re, transport:tr,
+              date:dealDate.text.trim(),
+            );
+            if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
+              final difference=(a*r)-(ia*ir);
+              if(difference.abs()>0.009){
+                await CashboxAccounting.post(
+                  db:txn,dealId:id,kind:'تصفیه نقدی مالچه',
+                  direction:difference>0?'in':'out',amount:difference.abs(),
+                  currency:'AFN',rateToAFN:1,
+                  date:intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+                  notes:'تصفیه تفاوت مالچه',
+                );
               }
             }
             return id;
