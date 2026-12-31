@@ -9,6 +9,7 @@ Map<String, List<Map<String, Object?>>> validTables() => {
   'car_acquisitions': [{'id': 30, 'carId': 1, 'dealId': 10}],
   'documents': [{'id': 40, 'carId': 1}],
   'barter_settlements': [{'id': 50, 'dealId': 10}],
+  'cash_ledger': [{'id': 60, 'direction': 'دخل', 'amount': 100.0, 'currency': 'AFN', 'date': '2026-12-31', 'category': 'test', 'sourceType': 'deal', 'sourceId': 10}],
 };
 
 void main() {
