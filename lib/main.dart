@@ -318,6 +318,7 @@ class _HomeState extends State<Home> {
           if(incoming!=null && incoming!=outgoing) await syncCarPurchaseBase(incoming);
         }
         await txn.delete('barter_settlements',where:'dealId=?',whereArgs:[id]);
+        await txn.delete('cash_ledger',where:"sourceType='deal' AND sourceId=?",whereArgs:[id]);
       } else if(table=='cars'){
         await txn.delete('documents',where:'carId=?',whereArgs:[id]);
         await txn.delete('car_acquisitions',where:'carId=?',whereArgs:[id]);
@@ -502,10 +503,22 @@ class _HomeState extends State<Home> {
           if(value>currentRemaining+0.009){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('این مبلغ از باقی‌مانده فعلی بیشتر است؛ دوباره بررسی کنید')));return;
           }
-          await Store.db.insert('barter_settlements',{
-            'dealId':deal['id'],'amountAFN':value,'direction':direction,
-            'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
-            'method':method,'notes':notes.text
+          await Store.db.transaction((txn) async {
+            await txn.insert('barter_settlements',{
+              'dealId':deal['id'],'amountAFN':value,'direction':direction,
+              'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
+              'method':method,'notes':notes.text
+            });
+            if(method=='نقدی') {
+              await txn.insert('cash_ledger',{
+                'direction':direction=='دریافت'?'دخل':'خرج',
+                'amount':value,'currency':'AFN',
+                'date':intl.DateFormat('yyyy-MM-dd').format(DateTime.now()),
+                'category':'تسویه نقدی تفاوت مالچه',
+                'sourceType':'deal','sourceId':deal['id'],
+                'notes':notes.text
+              });
+            }
           });
           if(ctx.mounted)Navigator.pop(ctx);
           await showDeal(deal);
@@ -590,6 +603,18 @@ class _HomeState extends State<Home> {
             'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
             },where:'id=?',whereArgs:[d['id']]);
+            await txn.delete('cash_ledger',where:"sourceType='deal' AND sourceId=?",whereArgs:[d['id']]);
+            if(type=='خرید') {
+              await txn.insert('cash_ledger',{'direction':'خرج','amount':a+co+re+tr,'currency':currency,'date':dealDate.text.trim(),'category':'پرداخت خرید موتر و مصارف','sourceType':'deal','sourceId':d['id'],'notes':'اصلاح معامله خرید موتر #${d['carId']}'});
+            } else if(type=='فروش') {
+              await txn.insert('cash_ledger',{'direction':'دخل','amount':a,'currency':currency,'date':dealDate.text.trim(),'category':'دریافت فروش موتر','sourceType':'deal','sourceId':d['id']});
+              if(co>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':co,'currency':currency,'date':dealDate.text.trim(),'category':'کمیشن فروش','sourceType':'deal','sourceId':d['id']});
+              if(re>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':re,'currency':currency,'date':dealDate.text.trim(),'category':'ترمیم موتر','sourceType':'deal','sourceId':d['id']});
+              if(tr>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':tr,'currency':currency,'date':dealDate.text.trim(),'category':'انتقال موتر','sourceType':'deal','sourceId':d['id']});
+            } else if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی') {
+              final difference=(a*r)-(ia*ir);
+              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/r,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':d['id']});
+            }
             final oldIncoming=d['incomingCarId'] as int?;
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
             final previousOutgoing=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[d['carId']],orderBy:'date DESC,id DESC',limit:1);
@@ -635,6 +660,13 @@ class _HomeState extends State<Home> {
                   'direction':difference>0?'دریافت':'پرداخت',
                   'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
                   'method':'نقدی','notes':'تصفیه نقدی هنگام اصلاح مالچه'
+                });
+                await txn.insert('cash_ledger',{
+                  'direction':difference>0?'دخل':'خرج',
+                  'amount':difference.abs()/r,'currency':currency,
+                  'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه',
+                  'sourceType':'deal','sourceId':d['id'],
+                  'notes':'تصفیه نقدی هنگام اصلاح مالچه'
                 });
               }
             }
