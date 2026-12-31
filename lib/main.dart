@@ -185,11 +185,11 @@ class CarApp extends StatelessWidget {
 
 class Home extends StatefulWidget { const Home({super.key}); @override State<Home> createState()=>_HomeState(); }
 class _HomeState extends State<Home> {
-  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[], partnerEntries=[], acquisitions=[];
+  int tab=0; List<Map<String,dynamic>> cars=[], deals=[], partners=[], partnerEntries=[], acquisitions=[], cashMovements=[];
   @override void initState(){super.initState(); refresh();}
-  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); acquisitions=await Store.rows('car_acquisitions'); if(mounted)setState((){}); }
+  Future<void> refresh() async { cars=await Store.rows('cars'); deals=await Store.rows('deals'); partners=await Store.rows('partners'); partnerEntries=await Store.rows('partner_ledger'); acquisitions=await Store.rows('car_acquisitions'); cashMovements=await Store.rows('cashbox_ledger'); if(mounted)setState((){}); }
   @override Widget build(BuildContext context){
-    final pages=[dashboard(),carPage(),dealPage(),partnerPage()];
+    final pages=[dashboard(),carPage(),dealPage(),partnerPage(),cashboxPage()];
     return Scaffold(appBar:AppBar(title:const Text('حسابداری موترفروشی'),centerTitle:true),
       body:pages[tab],
       floatingActionButton: tab==2 ? FloatingActionButton.extended(onPressed:addDeal,icon:const Icon(Icons.add),label:const Text('ثبت معامله')) : tab==3 ? FloatingActionButton.extended(onPressed:addPartner,icon:const Icon(Icons.add),label:const Text('شریک جدید')) : null,
@@ -197,8 +197,29 @@ class _HomeState extends State<Home> {
         NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),
         NavigationDestination(icon:Icon(Icons.directions_car),label:'موترها'),
         NavigationDestination(icon:Icon(Icons.receipt_long),label:'معاملات'),
-        NavigationDestination(icon:Icon(Icons.people),label:'شرکا')]));
+        NavigationDestination(icon:Icon(Icons.people),label:'شرکا'),
+        NavigationDestination(icon:Icon(Icons.account_balance_wallet_outlined),label:'صندوق')]));
   }
+  Widget cashboxPage()=>FutureBuilder<Map<String,double>>(
+    future:CashboxAccounting.balances(Store.db),
+    builder:(context,snapshot){
+      final balances=snapshot.data??{'AFN':0.0,'USD':0.0,'PKR':0.0};
+      return RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
+        const Text('صندوق پول',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+        const SizedBox(height:12),
+        for(final currency in ['AFN','USD','PKR'])
+          Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet),title:Text(currency),trailing:Text((balances[currency]??0).toStringAsFixed(2),style:const TextStyle(fontSize:19,fontWeight:FontWeight.bold)))),
+        const SizedBox(height:12),
+        const Text('گردش نقدی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+        ...cashMovements.reversed.take(100).map((entry)=>ListTile(
+          leading:Icon(entry['direction']=='in'?Icons.south_west:Icons.north_east,
+            color:entry['direction']=='in'?Colors.green:Colors.red),
+          title:Text(entry['kind']??'حرکت صندوق'),
+          subtitle:Text('${entry['date']} | ${entry['currency']} | نرخ ${entry['rateToAFN']}'),
+          trailing:Text('${entry['direction']=='in'?'+':'-'}${entry['amount']}'),
+        )),
+      ]));
+    });
   Widget dashboard()=>RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
     Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff39206F),Color(0xff7650C8),Color(0xffD17BCB)],begin:Alignment.topRight,end:Alignment.bottomLeft),borderRadius:BorderRadius.circular(22),boxShadow:const [BoxShadow(color:Color(0x332F185F),blurRadius:16,offset:Offset(0,7))]),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('خوش آمدید',style:TextStyle(color:Colors.white70,fontSize:14)),SizedBox(height:6),Text('مدیریت هوشمند موترفروشی',style:TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.bold)),SizedBox(height:4),Text('تمام معاملات و حساب‌ها در یک نگاه',style:TextStyle(color:Colors.white70))])),
     const SizedBox(height:18),
