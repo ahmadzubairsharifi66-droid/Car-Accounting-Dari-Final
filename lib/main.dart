@@ -661,13 +661,6 @@ class _HomeState extends State<Home> {
                   'date':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),
                   'method':'نقدی','notes':'تصفیه نقدی هنگام اصلاح مالچه'
                 });
-                await txn.insert('cash_ledger',{
-                  'direction':difference>0?'دخل':'خرج',
-                  'amount':difference.abs()/r,'currency':currency,
-                  'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه',
-                  'sourceType':'deal','sourceId':d['id'],
-                  'notes':'تصفیه نقدی هنگام اصلاح مالچه'
-                });
               }
             }
           });
