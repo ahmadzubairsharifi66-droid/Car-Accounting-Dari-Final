@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'cashbox_service.dart';
 
 void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   final required = OfflineBackupService.tables;
