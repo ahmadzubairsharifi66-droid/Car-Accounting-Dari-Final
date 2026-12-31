@@ -802,19 +802,49 @@ class _HomeState extends State<Home> {
       ])));
   }
   Future<void> addPartner() async {
-    final name=TextEditingController(),capital=TextEditingController(),withdraw=TextEditingController(),profit=TextEditingController();
-    await showDialog(context:context,builder:(ctx)=>AlertDialog(title:const Text('ثبت شریک'),content:Column(mainAxisSize:MainAxisSize.min,children:[field(name,'نام شریک'),field(capital,'سرمایه'),field(withdraw,'برداشت'),field(profit,'مفاد')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
-      final cap=double.tryParse(capital.text),wd=double.tryParse(withdraw.text),pf=double.tryParse(profit.text);
-      if(name.text.trim().isEmpty||cap==null||cap<0||wd==null||wd<0||pf==null){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام شریک و ارقام معتبر را وارد کنید')));return;
-      }
-      final partnerId=await Store.db.insert('partners',{'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf});
-      final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
-      if(cap>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'سرمایه','amount':cap,'date':now,'notes':'سرمایه ابتدایی'});
-      if(wd>0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'برداشت','amount':wd,'date':now,'notes':'برداشت ابتدایی'});
-      if(pf!=0)await Store.db.insert('partner_ledger',{'partnerId':partnerId,'kind':'تعدیل مفاد','amount':pf,'date':now,'notes':'مفاد ابتدایی دستی؛ نه محاسبه خودکار'});
-      if(ctx.mounted)Navigator.pop(ctx);await refresh();
-    },child:const Text('ذخیره'))]));
+    final name=TextEditingController(),capital=TextEditingController(),
+      withdraw=TextEditingController(),profit=TextEditingController();
+    await showDialog(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ثبت شریک'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        field(name,'نام شریک'),field(capital,'سرمایه ابتدایی'),
+        field(withdraw,'برداشت ابتدایی (اختیاری)'),field(profit,'مفاد ابتدایی (اختیاری)')
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
+        FilledButton(onPressed:()async{
+          final cap=double.tryParse(capital.text.trim());
+          final wd=withdraw.text.trim().isEmpty?0.0:double.tryParse(withdraw.text.trim());
+          final pf=profit.text.trim().isEmpty?0.0:double.tryParse(profit.text.trim());
+          if(name.text.trim().isEmpty||cap==null||!cap.isFinite||cap<0||
+              wd==null||!wd.isFinite||wd<0||pf==null||!pf.isFinite){
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content:Text('نام و سرمایه معتبر وارد کنید؛ برداشت و مفاد می‌تواند خالی باشد'))
+            );return;
+          }
+          final now=intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+          await Store.db.transaction((txn)async{
+            final partnerId=await txn.insert('partners',{
+              'name':name.text.trim(),'capital':cap,'withdrawn':wd,'profit':pf
+            });
+            if(cap>0)await txn.insert('partner_ledger',{
+              'partnerId':partnerId,'kind':'سرمایه','amount':cap,
+              'date':now,'notes':'سرمایه ابتدایی'
+            });
+            if(wd>0)await txn.insert('partner_ledger',{
+              'partnerId':partnerId,'kind':'برداشت','amount':wd,
+              'date':now,'notes':'برداشت ابتدایی'
+            });
+            if(pf!=0)await txn.insert('partner_ledger',{
+              'partnerId':partnerId,'kind':'تعدیل مفاد','amount':pf,
+              'date':now,'notes':'مفاد ابتدایی دستی؛ نه محاسبه خودکار'
+            });
+          });
+          if(ctx.mounted)Navigator.pop(ctx);
+          await refresh();
+        },child:const Text('ذخیره'))
+      ]
+    ));
   }
   Future<void> showPartnerLedger(Map<String,dynamic> partner) async {
     final entries=await Store.db.query('partner_ledger',where:'partnerId=?',whereArgs:[partner['id']],orderBy:'date DESC,id DESC');
