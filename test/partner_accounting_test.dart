@@ -43,5 +43,39 @@ void main() {
       );
       expect(summary.balance, 1150);
     });
+
+    test('keeps USD and AFN ledger balances completely separate', () {
+      final entries = [
+        {'kind': 'سرمایه', 'amount': 1000, 'currency': 'AFN'},
+        {'kind': 'برداشت', 'amount': 200, 'currency': 'AFN'},
+        {'kind': 'سرمایه', 'amount': 300, 'currency': 'USD'},
+        {'kind': 'برداشت', 'amount': 50, 'currency': 'USD'},
+      ];
+      final afn = calculatePartnerAccountSummary(
+        ledgerEntries: entries,
+        profitAdjustment: 100,
+        currency: 'AFN',
+      );
+      final usd = calculatePartnerAccountSummary(
+        ledgerEntries: entries,
+        profitAdjustment: 100,
+        currency: 'USD',
+      );
+      expect(afn.balance, 900);
+      expect(usd.balance, 250);
+      expect(usd.profit, 0);
+    });
+
+    test('treats pre-v13 ledger rows without currency as AFN', () {
+      final summary = calculatePartnerAccountSummary(
+        ledgerEntries: [
+          {'kind': 'سرمایه', 'amount': 500},
+          {'kind': 'سرمایه', 'amount': 20, 'currency': 'USD'},
+        ],
+        profitAdjustment: 0,
+        currency: 'AFN',
+      );
+      expect(summary.capital, 500);
+    });
   });
 }
