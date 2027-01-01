@@ -53,5 +53,17 @@ void main() {
       tables['barter_settlements']![0]['dealId'] = 999;
       expect(() => validateBackupTables(tables), throwsFormatException);
     });
+
+    test('rejects a document linked to a missing deal', () {
+      final tables = validTables();
+      tables['documents']![0]['dealId'] = 999;
+      expect(() => validateBackupTables(tables), throwsFormatException);
+    });
+
+    test('accepts a document without a deal link', () {
+      final tables = validTables();
+      tables['documents']![0]['dealId'] = null;
+      expect(() => validateBackupTables(tables), returnsNormally);
+    });
   });
 }
