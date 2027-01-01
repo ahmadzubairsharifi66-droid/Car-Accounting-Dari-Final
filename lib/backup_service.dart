@@ -44,6 +44,7 @@ void validateBackupTables(Map<String, List<Map<String, Object?>>> tables) {
   requireReference('car_acquisitions', 'carId', carIds);
   requireReference('car_acquisitions', 'dealId', dealIds, nullable: true);
   requireReference('documents', 'carId', carIds);
+  requireReference('documents', 'dealId', dealIds, nullable: true);
   requireReference('barter_settlements', 'dealId', dealIds);
   for (final row in tables['cash_ledger']!) {
     if (row['direction'] != 'دخل' && row['direction'] != 'خرج') {
