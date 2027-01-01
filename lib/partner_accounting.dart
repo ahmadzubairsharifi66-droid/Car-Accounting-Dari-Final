@@ -15,10 +15,14 @@ class PartnerAccountSummary {
 PartnerAccountSummary calculatePartnerAccountSummary({
   required List<Map<String, dynamic>> ledgerEntries,
   required double profitAdjustment,
+  String currency = 'AFN',
 }) {
   var capital = 0.0;
   var withdrawals = 0.0;
   for (final entry in ledgerEntries) {
+    // Rows created before schema v13 are treated as legacy AFN entries.
+    final entryCurrency = entry['currency'] ?? 'AFN';
+    if (entryCurrency != currency) continue;
     final amount = double.tryParse('${entry['amount']}') ?? 0;
     switch (entry['kind']) {
       case 'سرمایه':
@@ -39,6 +43,7 @@ PartnerAccountSummary calculatePartnerAccountSummary({
   return PartnerAccountSummary(
     capital: capital,
     withdrawals: withdrawals,
-    profit: profitAdjustment,
+    // The legacy partner-level profit field is denominated in AFN.
+    profit: currency == 'AFN' ? profitAdjustment : 0,
   );
 }
