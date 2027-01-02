@@ -581,7 +581,7 @@ class _HomeState extends State<Home> {
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
           final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
-          if(a==null||a<=0||(currency!='AFN'&&(r==null||r<=0))||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
+          if(a==null||a<=0||(currency!='AFN'&&(r==null||!r.isFinite||r<=0))||ia==null||ia<0||(incomingCurrency!='AFN'&&(ir==null||!ir.isFinite||ir<=0))||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
@@ -766,7 +766,7 @@ class _HomeState extends State<Home> {
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
           final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
-          if(a==null||a<=0||(currency!='AFN'&&(r==null||r<=0))||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
+          if(a==null||a<=0||(currency!='AFN'&&(r==null||!r.isFinite||r<=0))||ia==null||ia<0||(incomingCurrency!='AFN'&&(ir==null||!ir.isFinite||ir<=0))||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='خرید' && newCarName.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام/مدل موتر خریداری‌شده را وارد کنید')));return;}
