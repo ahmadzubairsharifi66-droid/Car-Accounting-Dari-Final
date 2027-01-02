@@ -592,6 +592,7 @@ class _HomeState extends State<Home> {
             }
           }
           final effectiveRate=currency=='AFN'?1.0:r!;
+          final effectiveIncomingRate=incomingCurrency=='AFN'?1.0:ir!;
           await Store.db.transaction((txn)async{
             await txn.update('deals',{
             'type':type,'amount':a,'currency':currency,'rate':effectiveRate,'date':dealDate.text.trim(),'person':person.text,
@@ -599,7 +600,7 @@ class _HomeState extends State<Home> {
             'transportTo':transportTo.text,'transportProvider':transportProvider.text,
             'incomingCarId':type=='مالچه/تبدیلی'?incomingCarId:null,
             'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
-            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
+            'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':effectiveIncomingRate,
             'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
             'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text:'',
             'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text:'','notes':notes.text
@@ -613,8 +614,8 @@ class _HomeState extends State<Home> {
               if(re>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':re,'currency':currency,'date':dealDate.text.trim(),'category':'ترمیم موتر','sourceType':'deal','sourceId':d['id']});
               if(tr>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':tr,'currency':currency,'date':dealDate.text.trim(),'category':'انتقال موتر','sourceType':'deal','sourceId':d['id']});
             } else if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی') {
-              final difference=(a*r)-(ia*ir);
-              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/r,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':d['id']});
+              final difference=(a*effectiveRate)-(ia*effectiveIncomingRate);
+              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/effectiveRate,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':d['id']});
             }
             final oldIncoming=d['incomingCarId'] as int?;
             await txn.delete('car_acquisitions',where:'dealId=?',whereArgs:[d['id']]);
@@ -641,15 +642,15 @@ class _HomeState extends State<Home> {
               }
             }
             if(type=='خرید'){
-              final totalPurchaseCostAFN=(a+co+re+tr)*r;
+              final totalPurchaseCostAFN=(a+co+re+tr)*effectiveRate;
               await txn.insert('car_acquisitions',{
                 'carId':d['carId'],'dealId':d['id'],'amount':a+co+re+tr,
-                'currency':currency,'rate':r,'amountAFN':totalPurchaseCostAFN,
+                'currency':currency,'rate':effectiveRate,'amountAFN':totalPurchaseCostAFN,
                 'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
                 'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #${d['id']}'
               });
               await txn.update('cars',{
-                'buy':a+co+re+tr,'buyRate':r,'buyCurrency':currency,
+                'buy':a+co+re+tr,'buyRate':effectiveRate,'buyCurrency':currency,
                 'buyDate':dealDate.text.trim()
               },where:'id=?',whereArgs:[d['carId']]);
             }
@@ -767,6 +768,7 @@ class _HomeState extends State<Home> {
               ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
               : null;
           final effectiveRate=currency=='AFN'?1.0:r!;
+          final effectiveIncomingRate=incomingCurrency=='AFN'?1.0:ir!;
           final savedPurchasePhoto=type=='خرید' && purchasePhotoSourcePath!=null?await Store.persistImagePath(purchasePhotoSourcePath!,'car_photos'):null;
           final savedPurchaseDocument=type=='خرید' && purchaseDocumentSourcePath!=null?await Store.persistImagePath(purchaseDocumentSourcePath!,'car_documents'):null;
           await Store.db.transaction<int>((txn)async{
@@ -791,7 +793,7 @@ class _HomeState extends State<Home> {
               'transportProvider':transportProvider.text,
               'incomingCarId':type=='مالچه/تبدیلی'?incomingCarId:null,
               'barterIncomingAmount':type=='مالچه/تبدیلی'?ia:0,
-              'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':ir,
+              'barterIncomingCurrency':incomingCurrency,'barterIncomingRate':effectiveIncomingRate,
               'barterSettlementStatus':type=='مالچه/تبدیلی'?settlementStatus:'نقدی',
               'barterCounterparty':type=='مالچه/تبدیلی'?barterCounterparty.text.trim():'',
               'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
@@ -807,7 +809,7 @@ class _HomeState extends State<Home> {
               if(re>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':re,'currency':currency,'date':dealDate.text.trim(),'category':'ترمیم موتر','sourceType':'deal','sourceId':id});
               if(tr>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':tr,'currency':currency,'date':dealDate.text.trim(),'category':'انتقال موتر','sourceType':'deal','sourceId':id});
             } else if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
-              final difference=(a*effectiveRate)-(ia*ir);
+              final difference=(a*effectiveRate)-(ia*effectiveIncomingRate);
               if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/effectiveRate,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':id,'notes':'تفاوت محاسبه‌شده به AFN؛ معادل واحد پول معامله واگذار‌شده'});
             }
             if(type=='خرید'){
@@ -831,7 +833,7 @@ class _HomeState extends State<Home> {
               });
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
-              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':id,'amount':ia,'currency':incomingCurrency,'rate':effectiveIncomingRate,'amountAFN':ia*effectiveIncomingRate,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #$id'});
               final latestIncoming=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incomingCarId],orderBy:'date DESC,id DESC',limit:1);
               if(latestIncoming.isNotEmpty){
                 final latest=latestIncoming.first;
