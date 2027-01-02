@@ -705,7 +705,7 @@ class _HomeState extends State<Home> {
       barterCounterparty=TextEditingController(),barterDueDate=TextEditingController(),notes=TextEditingController();
      final dealDate=TextEditingController(text:intl.DateFormat('yyyy-MM-dd').format(DateTime.now()));
     String type='خرید',currency='AFN',incomingCurrency='AFN',settlementStatus='نقدی';
-    String? saleDocumentSourcePath;
+    String? saleDocumentSourcePath, purchaseDocumentSourcePath, purchasePhotoSourcePath;
     int? carId=availableCars.isEmpty?null:availableCars.first['id'] as int;
     int? incomingCarId=availableCars.length>1?availableCars[1]['id'] as int:null;
     await showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>AlertDialog(
@@ -715,6 +715,12 @@ class _HomeState extends State<Home> {
         if(type=='خرید') ...[
           const Align(alignment:Alignment.centerRight,child:Text('مشخصات موتر خریداری‌شده',style:TextStyle(fontWeight:FontWeight.bold))),
           field(newCarName,'نام/مدل موتر جدید'),field(newCarPlate,'نمبر پلیت موتر جدید'),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>purchasePhotoSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس موتر با دوربین')),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>purchasePhotoSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('عکس موتر از گالری')),
+          if(purchasePhotoSourcePath!=null) const Text('عکس موتر انتخاب شده است',style:TextStyle(color:Colors.green)),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>purchaseDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس سند خرید با دوربین')),
+          OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>purchaseDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('سند خرید از گالری')),
+          if(purchaseDocumentSourcePath!=null) const Text('سند خرید انتخاب شده است',style:TextStyle(color:Colors.green)),
         ] else DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر مورد معامله'),items:availableCars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=availableCars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
         field(amount,'ارزش موتر واگذار‌شده'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
@@ -744,7 +750,7 @@ class _HomeState extends State<Home> {
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
           final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
-          if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
+          if(a==null||a<=0||(currency!='AFN'&&(r==null||r<=0))||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='خرید' && newCarName.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام/مدل موتر خریداری‌شده را وارد کنید')));return;}
@@ -759,6 +765,9 @@ class _HomeState extends State<Home> {
           final savedSaleDocumentPath=type=='فروش' && saleDocumentSourcePath!=null
               ? await Store.persistImagePath(saleDocumentSourcePath!,'car_documents')
               : null;
+          final effectiveRate=currency=='AFN'?1.0:r!;
+          final savedPurchasePhoto=type=='خرید' && purchasePhotoSourcePath!=null?await Store.persistImagePath(purchasePhotoSourcePath!,'car_photos'):null;
+          final savedPurchaseDocument=type=='خرید' && purchaseDocumentSourcePath!=null?await Store.persistImagePath(purchaseDocumentSourcePath!,'car_documents'):null;
           await Store.db.transaction<int>((txn)async{
             if(type=='خرید'){
               final plate=newCarPlate.text.trim();
@@ -766,7 +775,7 @@ class _HomeState extends State<Home> {
                 final duplicate=await txn.query('cars',where:'LOWER(TRIM(COALESCE(plate,\'\')))=LOWER(?)',whereArgs:[plate],limit:1);
                 if(duplicate.isNotEmpty)throw StateError('این نمبر پلیت قبلاً ثبت شده است');
               }
-              carId=await txn.insert('cars',{'name':newCarName.text.trim(),'plate':plate,'buy':a+co+re+tr,'buyDate':dealDate.text.trim(),'buyRate':r,'buyCurrency':currency,'photo':null,'notes':'ایجاد خودکار از معامله خرید'});
+              carId=await txn.insert('cars',{'name':newCarName.text.trim(),'plate':plate,'buy':a+co+re+tr,'buyDate':dealDate.text.trim(),'buyRate':effectiveRate,'buyCurrency':currency,'photo':savedPurchasePhoto,'notes':'ایجاد خودکار از معامله خرید'});
             }
             if(carId==null)throw StateError('موتر انتخاب نشده است');
             if(type!='خرید'){
@@ -775,7 +784,7 @@ class _HomeState extends State<Home> {
             }
             final id=await txn.insert('deals',{
               'carId':carId,'type':type,'amount':a,'currency':currency,
-              'date':dealDate.text.trim(),'rate':r,
+              'date':dealDate.text.trim(),'rate':effectiveRate,
               'person':person.text,'commission':co,'repair':re,'transport':tr,
               'transportFrom':transportFrom.text,'transportTo':transportTo.text,
               'transportProvider':transportProvider.text,
@@ -787,6 +796,7 @@ class _HomeState extends State<Home> {
               'barterDueDate':type=='مالچه/تبدیلی'?barterDueDate.text.trim():'',
               'notes':notes.text
             });
+            if(type=='خرید' && savedPurchaseDocument!=null){await txn.insert('documents',{'carId':carId,'dealId':id,'kind':'سند خرید','path':savedPurchaseDocument,'createdAt':intl.DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now()),'notes':''});}
             // Post real cash movements atomically with the deal.
             if(type=='خرید'){
               await txn.insert('cash_ledger',{'direction':'خرج','amount':a+co+re+tr,'currency':currency,'date':dealDate.text.trim(),'category':'پرداخت خرید موتر و مصارف','sourceType':'deal','sourceId':id,'notes':'خرید موتر #$carId'});
