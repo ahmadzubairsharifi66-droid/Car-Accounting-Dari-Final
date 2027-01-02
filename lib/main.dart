@@ -570,7 +570,7 @@ class _HomeState extends State<Home> {
           final a=double.tryParse(amount.text),r=double.tryParse(rate.text);
           final ia=double.tryParse(incomingAmount.text),ir=double.tryParse(incomingRate.text);
           final tr=double.tryParse(transport.text),co=double.tryParse(commission.text),re=double.tryParse(repair.text);
-          if(a==null||a<=0||r==null||r<=0||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
+          if(a==null||a<=0||(currency!='AFN'&&(r==null||r<=0))||ia==null||ia<0||ir==null||ir<=0||tr==null||tr<0||co==null||co<0||re==null||re<0||DateTime.tryParse(dealDate.text.trim())==null){
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ، نرخ یا مصارف معتبر نیست')));return;
           }
           if(type=='مالچه/تبدیلی' && (incomingCarId==null || incomingCarId==d['carId'])){
@@ -591,9 +591,10 @@ class _HomeState extends State<Home> {
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('سابقه خرید پایه موتر دریافتی موجود نیست؛ پیش از اصلاح مالچه، قیمت پایه را ثبت و تطبیق کنید')));return;
             }
           }
+          final effectiveRate=currency=='AFN'?1.0:r!;
           await Store.db.transaction((txn)async{
             await txn.update('deals',{
-            'type':type,'amount':a,'currency':currency,'rate':r,'date':dealDate.text.trim(),'person':person.text,
+            'type':type,'amount':a,'currency':currency,'rate':effectiveRate,'date':dealDate.text.trim(),'person':person.text,
             'commission':co,'repair':re,'transport':tr,'transportFrom':transportFrom.text,
             'transportTo':transportTo.text,'transportProvider':transportProvider.text,
             'incomingCarId':type=='مالچه/تبدیلی'?incomingCarId:null,
@@ -721,12 +722,12 @@ class _HomeState extends State<Home> {
           OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.camera,imageQuality:85);if(x!=null)set(()=>purchaseDocumentSourcePath=x.path);},icon:const Icon(Icons.camera_alt),label:const Text('عکس سند خرید با دوربین')),
           OutlinedButton.icon(onPressed:()async{final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(x!=null)set(()=>purchaseDocumentSourcePath=x.path);},icon:const Icon(Icons.photo_library),label:const Text('سند خرید از گالری')),
           if(purchaseDocumentSourcePath!=null) const Text('سند خرید انتخاب شده است',style:TextStyle(color:Colors.green)),
-        ] else DropdownButtonFormField<int>(value:carId,decoration:const InputDecoration(labelText:'موتر مورد معامله'),items:availableCars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=availableCars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
+        ] else DropdownButtonFormField<int>(menuMaxHeight:520,value:carId,decoration:const InputDecoration(labelText:'موتر مورد معامله'),items:availableCars.map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set((){carId=v;if(incomingCarId==carId){final alternatives=availableCars.where((c)=>c['id']!=carId).toList();incomingCarId=alternatives.isEmpty?null:alternatives.first['id'] as int;}})),
         field(amount,'ارزش موتر واگذار‌شده'),
         DropdownButtonFormField<String>(value:currency,decoration:const InputDecoration(labelText:'واحد پول موتر واگذار‌شده'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>currency=v!)),
         field(rate,'نرخ ارز موتر واگذار‌شده'),
         if(type=='مالچه/تبدیلی') ...[
-          DropdownButtonFormField<int>(value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (باید متفاوت باشد)'),items:availableCars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
+          DropdownButtonFormField<int>(menuMaxHeight:520,value:incomingCarId,decoration:const InputDecoration(labelText:'موتر دریافتی (باید متفاوت باشد)'),items:availableCars.where((c)=>c['id']!=carId).map((c)=>DropdownMenuItem(value:c['id'] as int,child:Text('${c['name']} | ${c['plate'] ?? '-'}'))).toList(),onChanged:(v)=>set(()=>incomingCarId=v)),
           field(incomingAmount,'ارزش موتر دریافتی'),
           DropdownButtonFormField<String>(value:incomingCurrency,decoration:const InputDecoration(labelText:'واحد پول موتر دریافتی'),items:['AFN','USD','PKR'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>incomingCurrency=v!)),
           field(incomingRate,'نرخ ارز موتر دریافتی'),
