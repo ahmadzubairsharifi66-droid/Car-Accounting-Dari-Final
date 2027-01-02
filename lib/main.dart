@@ -634,7 +634,7 @@ class _HomeState extends State<Home> {
               }
             }
             if(type=='مالچه/تبدیلی' && incomingCarId!=null){
-              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':ir,'amountAFN':ia*ir,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
+              await txn.insert('car_acquisitions',{'carId':incomingCarId,'dealId':d['id'],'amount':ia,'currency':incomingCurrency,'rate':effectiveIncomingRate,'amountAFN':ia*effectiveIncomingRate,'date':dealDate.text.trim(),'source':'مالچه/تبدیلی','notes':'ارزش موتر دریافتی در معامله #${d['id']}'});
               final latestIncoming=await txn.query('car_acquisitions',where:'carId=?',whereArgs:[incomingCarId],orderBy:'date DESC,id DESC',limit:1);
               if(latestIncoming.isNotEmpty){
                 final latest=latestIncoming.first;
@@ -655,7 +655,7 @@ class _HomeState extends State<Home> {
               },where:'id=?',whereArgs:[d['carId']]);
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
-              final difference=(a*r)-(ia*ir);
+              final difference=(a*effectiveRate)-(ia*effectiveIncomingRate);
               if(difference.abs()>0.009){
                 await txn.insert('barter_settlements',{
                   'dealId':d['id'],'amountAFN':difference.abs(),
@@ -841,7 +841,7 @@ class _HomeState extends State<Home> {
               }
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
-              final difference=(a*effectiveRate)-(ia*ir);
+              final difference=(a*effectiveRate)-(ia*effectiveIncomingRate);
               if(difference.abs()>0.009){
                 await txn.insert('barter_settlements',{
                   'dealId':id,'amountAFN':difference.abs(),
