@@ -228,7 +228,15 @@ class _HomeState extends State<Home> {
   double partnerBalance(Map<String,dynamic> p)=>(double.tryParse('${p['capital']}')??0)+(double.tryParse('${p['profit']}')??0)-(double.tryParse('${p['withdrawn']}')??0);
   String partnerBalanceLabel(Map<String,dynamic> p){final b=partnerBalance(p);return b<0?'بدهی شریک به حساب: ${b.abs().toStringAsFixed(2)}':'مانده سهم شریک: ${b.toStringAsFixed(2)}';}
   Widget metric(String label,String value,IconData icon)=>Expanded(child:Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[Icon(icon,size:28),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),Text(label)]))));
-  Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(leading:const Icon(Icons.directions_car),title:Text(c['name']??''),subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0}'),onTap:()=>showCar(c),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))))).toList()));
+  Widget carPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:cars.map((c)=>Card(child:ListTile(
+     leading:(c['photo'] is String && (c['photo'] as String).isNotEmpty && File(c['photo']).existsSync())
+       ? ClipRRect(borderRadius:BorderRadius.circular(8),child:Image.file(File(c['photo']),width:54,height:54,fit:BoxFit.cover))
+       : const CircleAvatar(child:Icon(Icons.directions_car)),
+     title:Text('${c['name']??'موتر'} | شناسه #${c['id']}'),
+     subtitle:Text('پلیت: ${c['plate']??'-'} | خرید: ${c['buy']??0} ${c['buyCurrency']??'AFN'}'),
+     onTap:()=>showCar(c),
+     trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('cars',c['id']))
+   ))).toList()));
   Widget dealPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:deals.map((d)=>Card(child:ListTile(leading:const Icon(Icons.receipt_long),title:Text('${d['type']} - ${d['amount']} ${d['currency']}'),subtitle:Text('${d['date']} | نرخ ${d['rate']} | کمیشن ${d['commission']}'),onTap:()=>showDeal(d),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('deals',d['id']))))).toList()));
   Widget partnerPage()=>RefreshIndicator(onRefresh:refresh,child:ListView(children:partners.map((x)=>Card(child:ListTile(leading:const Icon(Icons.person),title:Text(x['name']),subtitle:Text('سرمایه: ${x['capital']} | برداشت: ${x['withdrawn']} | مفاد: ${x['profit']}\\n${partnerBalanceLabel(x)}'),onTap:()=>showPartnerLedger(x),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()=>delete('partners',x['id']))))).toList()));
   Future<void> delete(String table,int id) async {
@@ -397,14 +405,17 @@ class _HomeState extends State<Home> {
         TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),
         FilledButton(onPressed:()async{
           final price=double.tryParse(buy.text),exchange=double.tryParse(rate.text);
-          if(name.text.trim().isEmpty||price==null||price<0||exchange==null||exchange<=0||DateTime.tryParse(buyDate.text.trim())==null){
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام، قیمت و نرخ معتبر را وارد کنید')));return;
+          if(name.text.trim().isEmpty||price==null||price<0||
+              (buyCurrency!='AFN'&&(exchange==null||!exchange.isFinite||exchange<=0))||
+              DateTime.tryParse(buyDate.text.trim())==null){
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام، قیمت و نرخ معتبر را وارد کنید؛ برای افغانی نرخ لازم نیست')));return;
           }
+          final effectiveRate=buyCurrency=='AFN'?1.0:exchange!;
           await Store.db.transaction((txn)async{
-             await txn.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':exchange,'buyCurrency':buyCurrency,'buyDate':buyDate.text.trim(),'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
+             await txn.update('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyRate':effectiveRate,'buyCurrency':buyCurrency,'buyDate':buyDate.text.trim(),'notes':notes.text},where:'id=?',whereArgs:[car['id']]);
              final latest=await txn.query('car_acquisitions',where:'carId=? AND dealId IS NULL',whereArgs:[car['id']],orderBy:'date DESC,id DESC',limit:1);
-             if(latest.isNotEmpty){await txn.update('car_acquisitions',{'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim()},where:'id=?',whereArgs:[latest.first['id']]);}
-             else{await txn.insert('car_acquisitions',{'carId':car['id'],'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':price*exchange,'date':buyDate.text.trim(),'source':'اصلاح مشخصات موتر','notes':'ثبت خودکار سابقه قیمت خرید'});}
+             if(latest.isNotEmpty){await txn.update('car_acquisitions',{'amount':price,'currency':buyCurrency,'rate':effectiveRate,'amountAFN':price*effectiveRate,'date':buyDate.text.trim()},where:'id=?',whereArgs:[latest.first['id']]);}
+             else{await txn.insert('car_acquisitions',{'carId':car['id'],'dealId':null,'amount':price,'currency':buyCurrency,'rate':effectiveRate,'amountAFN':price*effectiveRate,'date':buyDate.text.trim(),'source':'اصلاح مشخصات موتر','notes':'ثبت خودکار سابقه قیمت خرید'});}
            });
           if(ctx.mounted)Navigator.pop(ctx);
           await refresh();
@@ -683,14 +694,17 @@ class _HomeState extends State<Home> {
       OutlinedButton.icon(onPressed:()async{final x=await picker.pickImage(source:ImageSource.gallery);if(x!=null)set(()=>photo=x.path);},icon:const Icon(Icons.photo),label:const Text('انتخاب از گالری'))
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()async{
       final price=double.tryParse(buy.text),exchange=double.tryParse(rate.text);
-      if(name.text.trim().isEmpty||price==null||price<0||exchange==null||exchange<=0||DateTime.tryParse(buyDate.text.trim())==null){
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر، قیمت و نرخ معتبر را وارد کنید')));return;
-      }
-      final carDate=buyDate.text.trim(),amountAFN=price*exchange;
+       if(name.text.trim().isEmpty||price==null||price<0||
+           (buyCurrency!='AFN'&&(exchange==null||!exchange.isFinite||exchange<=0))||
+           DateTime.tryParse(buyDate.text.trim())==null){
+         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام موتر و قیمت معتبر را وارد کنید؛ برای افغانی نرخ لازم نیست')));return;
+       }
+       final effectiveRate=buyCurrency=='AFN'?1.0:exchange!;
+       final carDate=buyDate.text.trim(),amountAFN=price*effectiveRate;
       final savedPhoto=photo==null?null:await Store.persistImagePath(photo!,'car_photos');
-      await Store.db.transaction((txn)async{
-        final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':exchange,'buyCurrency':buyCurrency,'photo':savedPhoto,'notes':notes.text});
-        await txn.insert('car_acquisitions',{'carId':carId,'dealId':null,'amount':price,'currency':buyCurrency,'rate':exchange,'amountAFN':amountAFN,'date':carDate,'source':'خرید ابتدایی','notes':'ثبت اولیه موتر'});
+       await Store.db.transaction((txn)async{
+         final carId=await txn.insert('cars',{'name':name.text.trim(),'plate':plate.text.trim(),'buy':price,'buyDate':carDate,'buyRate':effectiveRate,'buyCurrency':buyCurrency,'photo':savedPhoto,'notes':notes.text});
+         await txn.insert('car_acquisitions',{'carId':carId,'dealId':null,'amount':price,'currency':buyCurrency,'rate':effectiveRate,'amountAFN':amountAFN,'date':carDate,'source':'خرید ابتدایی','notes':'ثبت اولیه موتر'});
       });
       if(ctx.mounted)Navigator.pop(ctx);await refresh();
     },child:const Text('ذخیره'))])));
