@@ -807,19 +807,19 @@ class _HomeState extends State<Home> {
               if(re>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':re,'currency':currency,'date':dealDate.text.trim(),'category':'ترمیم موتر','sourceType':'deal','sourceId':id});
               if(tr>0) await txn.insert('cash_ledger',{'direction':'خرج','amount':tr,'currency':currency,'date':dealDate.text.trim(),'category':'انتقال موتر','sourceType':'deal','sourceId':id});
             } else if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
-              final difference=(a*r)-(ia*ir);
-              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/r,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':id,'notes':'تفاوت محاسبه‌شده به AFN؛ معادل واحد پول معامله واگذار‌شده'});
+              final difference=(a*effectiveRate)-(ia*ir);
+              if(difference.abs()>0.009) await txn.insert('cash_ledger',{'direction':difference>0?'دخل':'خرج','amount':difference.abs()/effectiveRate,'currency':currency,'date':dealDate.text.trim(),'category':'تصفیه نقدی تفاوت مالچه','sourceType':'deal','sourceId':id,'notes':'تفاوت محاسبه‌شده به AFN؛ معادل واحد پول معامله واگذار‌شده'});
             }
             if(type=='خرید'){
               final totalPurchase=a+co+re+tr;
               await txn.insert('car_acquisitions',{
                 'carId':carId,'dealId':id,'amount':totalPurchase,
-                'currency':currency,'rate':r,'amountAFN':totalPurchase*r,
+                'currency':currency,'rate':effectiveRate,'amountAFN':totalPurchase*effectiveRate,
                 'date':dealDate.text.trim(),'source':'خرید ثبت‌شده در معاملات',
                 'notes':'بهای خرید همراه کمیشن، ترمیم و انتقال؛ معامله #$id'
               });
               await txn.update('cars',{
-                'buy':totalPurchase,'buyRate':r,'buyCurrency':currency,
+                'buy':totalPurchase,'buyRate':effectiveRate,'buyCurrency':currency,
                 'buyDate':dealDate.text.trim()
               },where:'id=?',whereArgs:[carId]);
             }
@@ -839,7 +839,7 @@ class _HomeState extends State<Home> {
               }
             }
             if(type=='مالچه/تبدیلی' && settlementStatus=='نقدی'){
-              final difference=(a*r)-(ia*ir);
+              final difference=(a*effectiveRate)-(ia*ir);
               if(difference.abs()>0.009){
                 await txn.insert('barter_settlements',{
                   'dealId':id,'amountAFN':difference.abs(),
